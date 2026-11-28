@@ -43,19 +43,19 @@ RUN apt-get update && \
 COPY --from=builder /opt/venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-WORKDIR /app
+# The application is a package, so the import root is the directory above it:
+# app/carddav/ and app/vcard/ are reached as app.carddav and app.vcard.
+WORKDIR /srv
 
-COPY app/app.py .
-COPY app/templates ./templates/
-COPY static ./static/
+COPY app/ ./app/
+COPY static ./app/static/
 
-ENV FLASK_APP=app.py
 ENV PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1
 
 EXPOSE 5000
 
-# A single worker, with threads for concurrency: sessions are held in the
-# process's memory, so a second worker would not see them and every other
-# request would bounce the user back to the login page. The work is all
-# waiting on the CardDAV server, so threads cover it.
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "8", "--timeout", "60", "app:app"]
+# One worker, with threads for concurrency. app/gunicorn.conf.py explains why
+# and refuses to start with more than one, so the reason cannot be lost to a
+# tuning change the way a comment on a command line can.
+CMD ["gunicorn", "-c", "app/gunicorn.conf.py", "app.app:app"]

@@ -168,15 +168,18 @@ services:
 ```bash
 git clone https://github.com/Tiritibambix/GUIVCard.git
 cd GUIVCard
-pip install -r app/requirements.txt
+pip install -r app/requirements.txt pytest requests-mock
 export SECRET_KEY=dev CARDDAV_URL=http://localhost:5232/{username}/contacts/
-python app/app.py
+python -m app.app
 ```
 
-Run the vCard tests — they need no server and no test framework:
+The application is a Python package, so it is started as a module and the
+import root is the repository, not the `app/` directory.
+
+Run the tests — they need no CardDAV server:
 
 ```bash
-python tests/test_vcard_roundtrip.py
+python -m pytest tests -q
 ```
 
 ---

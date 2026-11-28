@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local environment
+.venv/
+venv/
+.env
+
+# Front-end build output (served from app/static/app at runtime)
+node_modules/
+app/static/app/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db

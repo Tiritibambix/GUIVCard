@@ -17,24 +17,26 @@ import struct
 import sys
 import traceback
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'app'))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 import vobject  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from app import (  # noqa: E402
+# These used to be imported from app.py, which held everything. They moved into
+# app/vcard/ unchanged; this is the only edit that move cost this file.
+from app.vcard.birthday import (  # noqa: E402
+    normalize_birthday_to_display,
+    normalize_birthday_to_iso,
+)
+from app.vcard.build import build_new_vcard, serialize_updated_vcard  # noqa: E402
+from app.vcard.fields import (  # noqa: E402
     MANAGED_EMAIL_TYPES,
     MANAGED_TEL_TYPES,
     apply_contact_fields,
-    build_new_vcard,
-    detect_image,
-    normalize_birthday_to_display,
-    normalize_birthday_to_iso,
-    normalize_photo,
-    parse_contacts_from_report,
     read_type,
-    serialize_updated_vcard,
 )
+from app.vcard.parse import parse_contacts_from_report  # noqa: E402
+from app.vcard.photo import detect_image, normalize_photo  # noqa: E402
 
 # A card with the kind of content Apple Contacts and DAVx5 actually write.
 # The first e-mail carries INTERNET and PREF alongside WORK: the editor owns

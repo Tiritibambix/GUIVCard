@@ -79,13 +79,13 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install -r app/requirements.txt
+        run: pip install -r app/requirements.txt pytest requests-mock
 
       - name: Check that the app imports
-        run: python -c "import sys; sys.path.insert(0, 'app'); import app"
+        run: python -c "import app.app"
 
-      - name: vCard round-trip tests
-        run: python tests/test_vcard_roundtrip.py
+      - name: Tests
+        run: python -m pytest tests -q
 
   build-and-push:
     permissions:
