@@ -24,29 +24,21 @@ logging.basicConfig(
 logger = logging.getLogger('guivcard')
 logging.getLogger('urllib3').setLevel(logging.WARNING)
 
+from app import config as app_config  # noqa: E402
+from app import security as app_security  # noqa: E402
+
 app = Flask(__name__)
 
-secret_key = os.environ.get('SECRET_KEY')
-if not secret_key:
-    logger.warning("SECRET_KEY not set — generating ephemeral key. Sessions will be lost on restart.")
-    secret_key = secrets.token_hex(32)
-app.secret_key = secret_key
-
 # The cookie carries an opaque session id and nothing else — the CardDAV
-# password stays in this process (see SessionStore below).
-# SECURE_COOKIES is off by default because the documented quick start serves
-# plain HTTP on a LAN; turn it on when running behind an HTTPS reverse proxy.
-app.config.update(
-    SESSION_COOKIE_HTTPONLY=True,
-    SESSION_COOKIE_SAMESITE='Strict',
-    SESSION_COOKIE_SECURE=os.environ.get('SECURE_COOKIES', '').strip().lower() in ('1', 'true', 'yes'),
-    # An unbounded POST body would be read into memory; with several threads
-    # serving uploads, that is enough to exhaust the container. Photos are
-    # scaled down well below this, so the limit only stops abuse.
-    MAX_CONTENT_LENGTH=16 * 1024 * 1024,
-)
-if app.config['SESSION_COOKIE_SECURE']:
-    logger.info("SECURE_COOKIES enabled — the session cookie requires HTTPS.")
+# credential stays in this process (see app/sessions.py).
+app.secret_key = app_config.SECRET_KEY
+app.config.update(app_security.cookie_settings())
+app_config.log_startup()
+
+from app.api import create_blueprint, install_app_handlers  # noqa: E402
+
+app.register_blueprint(create_blueprint())
+install_app_handlers(app)
 
 # How long to wait for the CardDAV server. A cold server, or a large address
 # book on modest hardware, takes well over the 10 seconds this used to allow.
@@ -168,107 +160,27 @@ def build_user_url(username: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# CSRF
+# CSRF and sessions
+#
+# Both moved out: app/security.py holds the token handling and the headers,
+# app/sessions.py the store that keeps the CardDAV credential in this process.
+# The JSON API and this page therefore share one implementation of each.
 # ---------------------------------------------------------------------------
 
+from app import security  # noqa: E402
+from app.sessions import SESSIONS  # noqa: E402
+
+
 def generate_csrf_token():
-    if 'csrf_token' not in session:
-        session['csrf_token'] = secrets.token_hex(32)
-    return session['csrf_token']
+    return security.ensure_csrf_token(session)
 
 
 def validate_csrf():
-    token = request.form.get('csrf_token')
-    if not token or token != session.get('csrf_token'):
-        logger.warning("CSRF validation failed")
-        return False
-    return True
+    return security.validate_form_csrf(request.form, session)
 
 
 app.jinja_env.globals['csrf_token'] = generate_csrf_token
 
-
-# ---------------------------------------------------------------------------
-# Server-side session store
-#
-# The CardDAV password never leaves this process. The browser holds only an
-# opaque session id in a signed, HttpOnly cookie, so a stolen or inspected
-# cookie yields no reusable credential.
-#
-# Sessions live in memory: they are dropped on restart, and the app must run
-# in a single worker process (see the gunicorn flags in the Dockerfile).
-# ---------------------------------------------------------------------------
-
-SESSION_IDLE_TIMEOUT = 12 * 3600      # no request for 12 hours ends a session
-SESSION_ABSOLUTE_MAX = 7 * 24 * 3600  # 7 days maximum, however active
-MAX_SESSIONS_PER_USER = 20
-MAX_SESSIONS_TOTAL = 10000
-
-
-class SessionStore:
-    """Thread-safe in-memory session store. Credentials are never logged."""
-
-    def __init__(self):
-        self._lock = threading.Lock()
-        self._sessions: Dict[str, dict] = {}
-
-    @staticmethod
-    def _is_expired(rec: dict, now: float) -> bool:
-        return (now - rec['last_seen'] > SESSION_IDLE_TIMEOUT
-                or now - rec['created'] > SESSION_ABSOLUTE_MAX)
-
-    def _sweep(self, now: float) -> None:
-        """Drop expired sessions. The caller must hold the lock."""
-        for sid in [s for s, r in self._sessions.items() if self._is_expired(r, now)]:
-            del self._sessions[sid]
-
-    def create(self, username: str, password: str) -> Optional[str]:
-        """Open a session and return its id, or None if the store is full."""
-        now = time.time()
-        sid = secrets.token_urlsafe(32)
-        with self._lock:
-            self._sweep(now)
-            if len(self._sessions) >= MAX_SESSIONS_TOTAL:
-                logger.error("Session store full — refusing a new session.")
-                return None
-            # Past the per-account cap, the oldest sessions of that account go.
-            owned = sorted(
-                (r['created'], s) for s, r in self._sessions.items()
-                if r['username'] == username
-            )
-            for _, old_sid in owned[:max(0, len(owned) - MAX_SESSIONS_PER_USER + 1)]:
-                del self._sessions[old_sid]
-            self._sessions[sid] = {
-                'username': username,
-                'password': password,
-                'created': now,
-                'last_seen': now,
-            }
-        return sid
-
-    def get(self, sid: str) -> Optional[dict]:
-        """Return the session's credentials and mark it used, or None."""
-        if not sid:
-            return None
-        now = time.time()
-        with self._lock:
-            rec = self._sessions.get(sid)
-            if rec is None:
-                return None
-            if self._is_expired(rec, now):
-                del self._sessions[sid]
-                return None
-            rec['last_seen'] = now
-            return {'username': rec['username'], 'password': rec['password']}
-
-    def destroy(self, sid: str) -> None:
-        if not sid:
-            return
-        with self._lock:
-            self._sessions.pop(sid, None)
-
-
-SESSIONS = SessionStore()
 
 
 # ---------------------------------------------------------------------------

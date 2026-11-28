@@ -127,12 +127,18 @@ docker compose up -d
 | Variable         | Required | Description                                                                                                  |
 |------------------|----------|--------------------------------------------------------------------------------------------------------------|
 | `SECRET_KEY`     | Yes      | Flask session signing key. Generate once and keep stable across restarts.                                    |
-| `CARDDAV_URL`    | Yes      | CardDAV collection URL. Supports `{username}` placeholder for multi-user setups.                             |
+| `CARDDAV_URL`    | Yes      | The account's CardDAV **root**, e.g. `http://radicale:5232/{username}/`. The `{username}` placeholder is substituted with the signed-in account. A URL naming a single collection still works — see [the migration note](docs/migration-carddav-url.md). |
+| `CARDDAV_SCOPE`  | No       | `discover` (default) lists every address book the account has. `single` pins exactly the collection `CARDDAV_URL` names, which is how GUIVCard 2.x behaved. |
+| `CARDDAV_AUTH`   | No       | `auto` (default) sends HTTP Basic and reads `WWW-Authenticate` on a 401 before trying a bearer token. Set `basic` or `bearer` to skip the probe. |
+| `CARDDAV_TIMEOUT`| No       | Seconds to wait for the CardDAV server. Default 60. |
+| `FAVOURITE_CATEGORY` | No   | The `CATEGORIES` value a starred contact carries. Default `Favorites`, so a favourite reaches your other clients as a visible label rather than a private extension they might strip. |
+| `CARD_CACHE_MB`  | No       | Bound on the in-process cache of parsed cards. Default 128. |
 | `SECURE_COOKIES` | No       | Set to `true` to mark the session cookie `Secure` and send HSTS. Turn it on behind an HTTPS reverse proxy; leave it off for the plain-HTTP quick start, or sign-in will not work. |
 
 ## Documentation
 
 - [Compatibility](docs/compatibility.md) — which servers and clients have actually been checked, and the known gaps. Read this before trusting the app with an address book you care about.
+- [CARDDAV_URL migration](docs/migration-carddav-url.md) — the variable now names the user root, what discovery asks the server for, and what it does without.
 - [Security policy](.github/SECURITY.md) — what is in scope and how to report a vulnerability privately.
 
 ---
