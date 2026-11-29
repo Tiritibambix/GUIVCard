@@ -1,0 +1,218 @@
+import { useEffect, useMemo } from 'react'
+import { Folder, Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import type { SortOrder } from '@/api/types'
+import { useBooks } from '@/state/books'
+import { useContacts } from '@/state/contacts'
+import { ContactRow } from './ContactRow'
+import { SearchField } from './SearchField'
+import {
+  Failure,
+  ListSkeleton,
+  NoContacts,
+  NoFavourites,
+  NoResults,
+  NothingSelected,
+} from './States'
+
+const SORTS: SortOrder[] = ['family', 'given', 'org']
+
+/** The contacts screen: a list on the left, a card on the right.
+ *
+ * On a narrow screen the list gives way to the card, so a phone shows one
+ * thing at a time. None of the empty states ever replaces an open card: a
+ * search that matches nothing must not throw away what someone was reading.
+ */
+export function ContactsPage() {
+  const { t } = useTranslation()
+
+  const books = useBooks((state) => state.books)
+  const hidden = useBooks((state) => state.hidden)
+  const colourOf = useBooks((state) => state.colourOf)
+
+  const query = useContacts((state) => state.query)
+  const sort = useContacts((state) => state.sort)
+  const view = useContacts((state) => state.view)
+  const selected = useContacts((state) => state.selected)
+  const indexes = useContacts((state) => state.indexes)
+  const loading = useContacts((state) => state.loading)
+  const initialising = useContacts((state) => state.initialising)
+  const error = useContacts((state) => state.error)
+  const load = useContacts((state) => state.load)
+  const setQuery = useContacts((state) => state.setQuery)
+  const setSort = useContacts((state) => state.setSort)
+  const setView = useContacts((state) => state.setView)
+  const select = useContacts((state) => state.select)
+
+  const visibleIds = useMemo(
+    () => books.filter((book) => !hidden.includes(book.book_id)).map((b) => b.book_id),
+    [books, hidden],
+  )
+
+  useEffect(() => {
+    void load(visibleIds)
+    // The sort is part of what the server answers, so a change reloads.
+  }, [load, visibleIds, sort])
+
+  const rows = useContacts((state) => state.rows)(visibleIds)
+  const total = useContacts((state) => state.total)(visibleIds)
+  const unreadable = useContacts((state) => state.unreadable)(visibleIds)
+  const truncated = useContacts((state) => state.truncated)(visibleIds)
+
+  const searching = query.trim() !== ''
+  const loadedAny = visibleIds.some((id) => id in indexes)
+
+  const colourFor = (bookId: string) => {
+    if (visibleIds.length < 2) return null
+    const book = books.find((item) => item.book_id === bookId)
+    return book ? colourOf(book) : null
+  }
+
+  function body() {
+    if (error && !loadedAny) {
+      return <Failure error={error} onRetry={() => void load(visibleIds)} />
+    }
+    if (initialising || (loading && !loadedAny)) return <ListSkeleton />
+    if (rows.length > 0) {
+      return (
+        <ul id="contact-list" className="space-y-0.5">
+          {rows.map((row) => (
+            <li key={row.id}>
+              <ContactRow
+                row={row}
+                selected={
+                  selected?.bookId === row.book_id &&
+                  selected?.filename === row.filename
+                }
+                colour={colourFor(row.book_id)}
+                onSelect={() => select(row.book_id, row.filename)}
+              />
+            </li>
+          ))}
+        </ul>
+      )
+    }
+    if (searching) return <NoResults query={query.trim()} />
+    if (view === 'favourites') return <NoFavourites />
+    return <NoContacts />
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-3">
+          <h1 className="font-display text-xl text-text">{t('nav.contacts')}</h1>
+          {loadedAny && (
+            <span
+              className="text-sm tabular-nums text-muted"
+              role="status"
+              aria-live="polite"
+            >
+              {searching || view === 'favourites'
+                ? t('list.showing', { shown: rows.length, total })
+                : t('list.total', { count: total })}
+            </span>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            // The sidebar is hidden on a narrow screen, so the books are
+            // reached from here. The sheet itself arrives with the editor.
+            disabled
+            title={t('nav.manageAddressBooks')}
+            aria-label={t('nav.manageAddressBooks')}
+            className="touch-target rounded-lg px-2 py-1.5 text-muted2 md:hidden"
+          >
+            <Folder className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            disabled
+            title={t('list.newContact')}
+            className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white opacity-50 max-md:min-h-11"
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            <span className="hidden sm:inline">{t('list.newContact')}</span>
+          </button>
+        </div>
+      </div>
+
+      <SearchField value={query} onChange={setQuery} />
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label={t('nav.contacts')}
+          className="inline-flex rounded-xl bg-surface p-1"
+        >
+          {(['all', 'favourites'] as const).map((option) => (
+            <button
+              key={option}
+              type="button"
+              aria-pressed={view === option}
+              onClick={() => setView(option)}
+              className={`rounded-lg px-3 py-1.5 text-sm max-md:min-h-11 ${
+                view === option ? 'bg-accent text-white' : 'text-muted'
+              }`}
+            >
+              {option === 'all' ? t('list.allContacts') : t('list.favourites')}
+            </button>
+          ))}
+        </div>
+
+        <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
+          <span className="sr-only">{t('list.sort')}</span>
+          <select
+            value={sort}
+            onChange={(event) => setSort(event.target.value as SortOrder)}
+            className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-muted focus:border-accent"
+          >
+            {SORTS.map((option) => (
+              <option key={option} value={option} className="bg-surface2 text-text">
+                {t(
+                  option === 'family'
+                    ? 'list.sortFamily'
+                    : option === 'given'
+                      ? 'list.sortGiven'
+                      : 'list.sortOrg',
+                )}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      {unreadable > 0 && (
+        <p className="rounded-xl border border-warn/25 bg-warn/10 px-3 py-2 text-xs text-warn">
+          {t('list.unreadable', { count: unreadable })}
+        </p>
+      )}
+      {truncated && (
+        <p className="rounded-xl border border-border bg-surface px-3 py-2 text-xs text-muted">
+          {t('list.truncated')}
+        </p>
+      )}
+
+      <div className="flex min-h-0 flex-1 gap-4 overflow-hidden">
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto md:max-w-xs md:flex-none md:border-r md:border-border md:pr-3 xl:max-w-sm ${
+            selected ? 'hidden md:block' : ''
+          }`}
+        >
+          {body()}
+        </div>
+
+        {/* The card itself arrives with step 6; the frame it lands in is here
+            so the layout is settled before anything is drawn into it. */}
+        <div
+          className={`min-h-0 flex-1 overflow-y-auto ${selected ? '' : 'hidden md:block'}`}
+        >
+          <NothingSelected />
+        </div>
+      </div>
+    </>
+  )
+}

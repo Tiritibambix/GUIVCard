@@ -17,6 +17,7 @@ from xml.etree import ElementTree
 
 import vobject
 
+from .. import config
 from .birthday import normalize_birthday_to_display
 from .detail import ADR_DISPLAY_TYPES, card_extra_fields
 from .fields import MANAGED_EMAIL_TYPES, MANAGED_TEL_TYPES
@@ -61,6 +62,53 @@ def iter_report_entries(response_content: bytes):
         yield href, etag, address_data.text
 
 
+#: A group card says so in vCard 4's KIND, or in Apple's own extension on a
+#: 3.0 card. Both are read; which one is written is decided at save time by
+#: whichever the card already uses.
+GROUP_KIND_PROPERTIES = ('kind', 'x-addressbookserver-kind')
+
+
+def read_kind_of_card(vobj) -> str:
+    """'group' for a group card, 'individual' for a person."""
+    for name in GROUP_KIND_PROPERTIES:
+        for line in vobj.contents.get(name, []):
+            try:
+                if as_str(line.value).strip().lower() == 'group':
+                    return 'group'
+            except Exception:
+                continue
+    return 'individual'
+
+
+def read_categories(vobj) -> list:
+    """Every CATEGORIES value, in order, without repeats.
+
+    A card may carry several CATEGORIES lines; some clients write one per
+    label. They are merged case-insensitively, keeping the first spelling
+    seen, so a round trip does not multiply 'Friends' and 'friends'.
+    """
+    merged = []
+    seen = set()
+    for line in vobj.contents.get('categories', []):
+        try:
+            raw = line.value
+        except Exception:
+            continue
+        values = raw if isinstance(raw, list) else [raw]
+        for value in values:
+            text = as_str(value).strip()
+            if text and text.lower() not in seen:
+                seen.add(text.lower())
+                merged.append(text)
+    return merged
+
+
+def is_favourite(categories) -> bool:
+    """Whether one of the labels is the configured favourite marker."""
+    wanted = config.FAVOURITE_CATEGORY.strip().lower()
+    return any(text.strip().lower() == wanted for text in categories)
+
+
 def _typed(line, managed, labels: dict) -> dict:
     """One instance of a multi-valued property: its value and its kind.
 
@@ -74,6 +122,8 @@ def _typed(line, managed, labels: dict) -> dict:
 def _empty_contact() -> dict:
     return {
         'id': '', 'etag': '',
+        'uid': '',
+        'kind': 'individual',
         'name': 'No Name',
         'first_name': '', 'last_name': '',
         'email': '', 'phone': '', 'org': '',
@@ -83,6 +133,7 @@ def _empty_contact() -> dict:
         # The detail view shows the whole card; 'address' and 'url' above
         # stay as they are because the editor reads them.
         'addresses': [], 'urls': [], 'extra': [],
+        'categories': [], 'favourite': False,
     }
 
 
@@ -106,6 +157,15 @@ def contact_from_text(text: str, with_photo: bool = True) -> dict:
         contact['name'] = vcard_data.fn.value or 'No Name'
     except Exception:
         pass
+
+    try:
+        contact['uid'] = as_str(vcard_data.uid.value).strip()
+    except Exception:
+        pass
+
+    contact['kind'] = read_kind_of_card(vcard_data)
+    contact['categories'] = read_categories(vcard_data)
+    contact['favourite'] = is_favourite(contact['categories'])
 
     try:
         if 'n' in vcard_data.contents:
@@ -258,7 +318,28 @@ def search_haystack(contact: dict) -> str:
     for address in contact['addresses']:
         haystack += [value for key, value in address.items() if key != 'type']
     haystack += [field['value'] for field in contact['extra']]
+    haystack += contact['categories']
     return ' '.join(as_str(value) for value in haystack if value).lower()
+
+
+def photo_from_text(text: str):
+    """The card's photo as (bytes, MIME type), or None.
+
+    The MIME type is read from the bytes rather than from the TYPE parameter:
+    a card written by another client may well label a PNG as a JPEG, and
+    serving it under a guessed type is how a browser gets a broken image.
+    Bytes we cannot identify are reported as such so the endpoint can refuse
+    rather than invent a type.
+    """
+    try:
+        vobj = vobject.readOne(text)
+        value = vobj.photo.value
+    except Exception:
+        return None
+    if not isinstance(value, bytes) or not value:
+        return None
+    detected = detect_image(value)
+    return value, (detected[1] if detected else None)
 
 
 def parse_contacts_from_report(response_content: bytes) -> list:

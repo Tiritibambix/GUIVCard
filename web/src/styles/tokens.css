@@ -1,0 +1,21 @@
+/* GUIVCard's own palette, carried over from the page this interface replaces.
+ *
+ * Every value is an unprefixed RGB triple so Tailwind can apply an alpha to it
+ * (rgb(var(--accent) / 0.1)). A component names a role, never a shade, which
+ * is what will make a light theme a matter of redefining this block rather
+ * than editing every component.
+ */
+:root {
+  --bg: 15 17 23;
+  --surface: 24 28 39;
+  --surface2: 30 35 51;
+  --border: 37 43 59;
+  --border2: 47 55 73;
+  --accent: 108 159 255;
+  --text: 232 234 240;
+  --muted: 136 146 164;
+  --muted2: 96 104 120;
+  --danger: 255 107 107;
+  --success: 107 203 119;
+  --warn: 255 193 68;
+}

@@ -19,6 +19,9 @@ logger = logging.getLogger('guivcard.detail')
 DETAIL_SHOWN_PROPERTIES = frozenset({
     'version', 'prodid', 'uid', 'fn', 'n', 'org', 'email', 'tel', 'adr',
     'url', 'bday', 'note', 'rev', 'x-apple-omit-year',
+    # Read in their own right: CATEGORIES is the label mechanism and KIND is
+    # what distinguishes a group card from a person.
+    'categories', 'kind',
 })
 
 # Payloads that a list of text cannot usefully show.

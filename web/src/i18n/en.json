@@ -1,0 +1,83 @@
+{
+  "app": {
+    "name": "GUIVCard",
+    "skipToContent": "Skip to the contact list"
+  },
+  "signIn": {
+    "title": "Sign in",
+    "subtitle": "Your credentials are checked against the CardDAV server itself. GUIVCard keeps no user accounts of its own.",
+    "username": "Username",
+    "password": "Password",
+    "token": "Access token",
+    "submit": "Sign in",
+    "working": "Signing in…"
+  },
+  "nav": {
+    "contacts": "Contacts",
+    "signOut": "Sign out",
+    "status": "Status",
+    "language": "Language",
+    "addressBooks": "Address books",
+    "manageAddressBooks": "Manage address books"
+  },
+  "books": {
+    "heading": "Address books",
+    "all": "All contacts",
+    "readOnly": "Read-only",
+    "readOnlyHint": "This address book cannot be changed from here.",
+    "unknownAccess": "Write access unknown",
+    "unknownAccessHint": "The server did not say whether this address book can be changed. Editing is offered; the server will refuse it if it cannot.",
+    "show": "Show {{name}}",
+    "hide": "Hide {{name}}",
+    "count_one": "{{count}} contact",
+    "count_other": "{{count}} contacts"
+  },
+  "list": {
+    "search": "Search contacts…",
+    "searchLabel": "Search contacts",
+    "total_one": "{{count}} contact",
+    "total_other": "{{count}} contacts",
+    "showing": "{{shown}} of {{total}}",
+    "sort": "Sort by",
+    "sortFamily": "Family name",
+    "sortGiven": "Given name",
+    "sortOrg": "Organisation",
+    "newContact": "New contact",
+    "favourites": "Favourites",
+    "allContacts": "All",
+    "unreadable_one": "{{count}} card could not be read. It is left exactly as it is and still exports.",
+    "unreadable_other": "{{count}} cards could not be read. They are left exactly as they are and still export.",
+    "truncated": "This address book is too large to search in the browser. Searching asks the server instead.",
+    "clearSearch": "Clear the search"
+  },
+  "empty": {
+    "noContacts": "No contacts yet",
+    "noContactsHint": "Add one, or import a .vcf file.",
+    "noResults": "Nothing matches “{{query}}”",
+    "noResultsHint": "Try part of a name, an e-mail address or a phone number.",
+    "noFavourites": "No favourite contacts",
+    "noFavouritesHint": "Star a contact to see it here.",
+    "pickOne": "Select a contact",
+    "pickOneHint": "Their whole card is shown here."
+  },
+  "error": {
+    "title": "Something went wrong",
+    "retry": "Try again",
+    "unauthenticated": "Your session has ended. Sign in again.",
+    "csrf": "That request was refused for safety. Reload the page and try again.",
+    "validation": "That is not something the server will accept.",
+    "not_found": "That is no longer there.",
+    "conflict": "This contact changed on the server while you were editing it.",
+    "deleted_elsewhere": "This contact was deleted somewhere else.",
+    "precondition_required": "GUIVCard would not know which version it was changing, so it did not write anything. Reload and try again.",
+    "read_only": "This address book cannot be changed from here.",
+    "last_book": "This is the only address book left, so it cannot be deleted.",
+    "too_large": "That file is too large.",
+    "unsupported_media": "That is not a format GUIVCard can read.",
+    "upstream_error": "The CardDAV server could not be reached, or answered something unexpected.",
+    "session_store_full": "The server is handling too many sessions. Try again shortly.",
+    "not_configured": "This GUIVCard has no CardDAV server configured.",
+    "offline": "No connection. Nothing has been saved.",
+    "unknown": "Something went wrong."
+  }
+}

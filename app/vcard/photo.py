@@ -6,6 +6,8 @@ which the contact list needs and the old single-page UI did not.
 
 import io
 import logging
+import threading
+from collections import OrderedDict
 from typing import Optional, Tuple
 
 from PIL import Image, ImageOps
@@ -121,6 +123,41 @@ def normalize_photo(data: bytes) -> Tuple[bytes, str, str]:
     # and the server's own limit will report it if it is still too large.
     logger.warning("Photo still %d bytes after scaling down.", len(smallest))
     return smallest, vcard_type, mime
+
+
+class ThumbnailCache:
+    """Recently scaled avatars, keyed by the card's identity and version.
+
+    Bounded by count rather than bytes: a 96 pixel avatar is a few kilobytes,
+    so a few hundred of them is small, and the key carries the ETag, so an
+    entry can never be stale — a changed card simply has a different key.
+    """
+
+    def __init__(self, limit: int = 512):
+        self._limit = limit
+        self._lock = threading.Lock()
+        self._items: 'OrderedDict[tuple, Tuple[bytes, str]]' = OrderedDict()
+
+    def get(self, key: tuple):
+        with self._lock:
+            found = self._items.get(key)
+            if found is not None:
+                self._items.move_to_end(key)
+            return found
+
+    def put(self, key: tuple, value: Tuple[bytes, str]) -> None:
+        with self._lock:
+            self._items[key] = value
+            self._items.move_to_end(key)
+            while len(self._items) > self._limit:
+                self._items.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+
+THUMBNAILS = ThumbnailCache()
 
 
 def thumbnail(data: bytes) -> Tuple[bytes, str]:

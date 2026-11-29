@@ -87,11 +87,45 @@ jobs:
       - name: Tests
         run: python -m pytest tests -q
 
+  interface:
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    needs: setup
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Translation catalogues
+        run: npm run i18n:check
+
+      - name: Type-check
+        run: npm run type-check
+
+      - name: Build
+        run: npm run build
+
   build-and-push:
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    needs: [setup, audit, test]
+    needs: [setup, audit, test, interface]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7

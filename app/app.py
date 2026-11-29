@@ -36,9 +36,14 @@ app.config.update(app_security.cookie_settings())
 app_config.log_startup()
 
 from app.api import create_blueprint, install_app_handlers  # noqa: E402
+from app.spa import CSP as SPA_CSP  # noqa: E402
+from app.spa import create_blueprint as create_spa_blueprint  # noqa: E402
 
 app.register_blueprint(create_blueprint())
 install_app_handlers(app)
+# Registered last: its catch-all rule carries a converter, so Werkzeug matches
+# every fixed path first and the page below keeps its own routes.
+app.register_blueprint(create_spa_blueprint())
 
 # How long to wait for the CardDAV server. A cold server, or a large address
 # book on modest hardware, takes well over the 10 seconds this used to allow.
@@ -83,6 +88,14 @@ def inject_csp_nonce():
 
 @app.after_request
 def set_security_headers(response):
+    # The interface sets its own, tighter policy; its assets get the same one
+    # rather than the page's, which carries a script nonce they never use.
+    if request.path.startswith('/static/app/'):
+        response.headers.setdefault('Content-Security-Policy', SPA_CSP)
+        for header, value in SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        return response
+
     nonce = g.get('csp_nonce', '')
     # style-src keeps 'unsafe-inline' for the inline <style> block, which
     # cannot inject script; script-src does not.
@@ -353,8 +366,14 @@ def collect_vcard_data_from_form(form, files=None) -> dict:
 # Routes
 # ---------------------------------------------------------------------------
 
-@app.route('/')
+@app.route('/legacy')
 def index():
+    """The page this interface replaces, kept until the editor lands.
+
+    It still works, and it still expects CARDDAV_URL to name one collection.
+    It goes away, with its templates and its nonce, once the interface can
+    create, edit and delete a contact.
+    """
     if not is_signed_in():
         return redirect(url_for('login'))
     return redirect(url_for('contacts'))

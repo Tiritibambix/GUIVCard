@@ -17,3 +17,9 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+
+  # The interface's dependencies.
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "daily"

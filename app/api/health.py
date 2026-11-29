@@ -15,6 +15,7 @@ from flask import jsonify
 
 from .. import config
 from ..carddav.client import DavError
+from ..carddav.sync import CACHE
 from ..sessions import SESSIONS
 from . import current_discovery, require_session
 
@@ -41,6 +42,9 @@ def register(bp):
                 'error': None,
             },
             'sessions': {'count': SESSIONS.count()},
+            # So an operator can see what the card cache is costing before it
+            # becomes the reason the container was killed.
+            'cache': CACHE.stats(),
             'discovery_log': [],
         }
         try:

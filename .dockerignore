@@ -24,3 +24,9 @@ docker-compose.yml
 .venv
 venv
 .env
+
+# The interface's sources are needed by the build stage, so web/ itself must
+# stay in the context. Only what the build regenerates is excluded.
+web/node_modules
+web/dist
+app/static/app

@@ -1,0 +1,47 @@
+@import './tokens.css';
+
+/* Self-hosted, so the interface loads nothing from any other origin and the
+ * Content-Security-Policy needs no exception for a font host. It also means
+ * no visitor's address reaches a third party just by opening the page.
+ */
+@import '@fontsource/dm-sans/400.css';
+@import '@fontsource/dm-sans/500.css';
+@import '@fontsource/dm-sans/600.css';
+@import '@fontsource/dm-serif-display/400.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-bg text-text font-sans antialiased;
+  }
+  /* Visible focus for keyboard users everywhere, as the old page had. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-accent ring-offset-2;
+    --tw-ring-offset-color: rgb(var(--bg));
+  }
+}
+
+@layer utilities {
+  /* A touch target no smaller than a finger, on phones only. */
+  .touch-target {
+    @apply flex items-center justify-center max-md:min-h-11 max-md:min-w-11;
+  }
+  .skeleton {
+    @apply animate-pulse bg-surface2;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

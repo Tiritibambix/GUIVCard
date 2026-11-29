@@ -638,7 +638,13 @@ def test_detail_sees_the_whole_card():
           extra_values(contact, 'Job title'))
     check('role', extra_values(contact, 'Role') == ['Developer'],
           extra_values(contact, 'Role'))
-    check('categories', 'Friends' in ''.join(extra_values(contact, 'Categories')),
+    # CATEGORIES is read in its own right now that labels are editable, so it
+    # is no longer one of the "other fields" the detail view lists. It must be
+    # in exactly one of the two places, never both.
+    check('categories read as labels', 'Friends' in contact['categories'],
+          contact['categories'])
+    check('categories not repeated under other fields',
+          extra_values(contact, 'Categories') == [],
           extra_values(contact, 'Categories'))
     check('instant messaging', 'jean@chat.example' in ''.join(extra_values(contact, 'Instant messaging')),
           extra_values(contact, 'Instant messaging'))

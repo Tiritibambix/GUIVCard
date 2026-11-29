@@ -1,11 +1,21 @@
+# syntax=docker/dockerfile:1
+
 # ---------------------------------------------------------------------------
-# Build stage — resolve the dependencies into a self-contained virtualenv.
-# The compiler toolchain lives here and never reaches the final image.
-#
-# Both stages must share the same base image: the virtualenv's interpreter is a
-# symlink to /usr/local/bin/python3.11, which has to exist at the same path in
-# the runtime stage.
+# The interface. Built here so the image needs no Node at runtime and the
+# published bundle is reproducible: npm ci installs exactly package-lock.json.
 # ---------------------------------------------------------------------------
+FROM node:22-alpine AS interface
+
+WORKDIR /ui
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY web/ ./
+# Built into /ui/dist rather than the repository's app/static/app, which is
+# where vite.config.ts puts it for local development.
+RUN npm run build -- --outDir dist --emptyOutDir
+
 FROM python:3.11-slim AS builder
 
 # Today's dependencies are all pure Python and install from wheels, but a
@@ -49,6 +59,7 @@ WORKDIR /srv
 
 COPY app/ ./app/
 COPY static ./app/static/
+COPY --from=interface /ui/dist ./app/static/app/
 
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1

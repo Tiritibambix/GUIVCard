@@ -1,0 +1,83 @@
+{
+  "app": {
+    "name": "GUIVCard",
+    "skipToContent": "Aller à la liste des contacts"
+  },
+  "signIn": {
+    "title": "Connexion",
+    "subtitle": "Vos identifiants sont vérifiés auprès du serveur CardDAV lui-même. GUIVCard ne gère aucun compte de son côté.",
+    "username": "Identifiant",
+    "password": "Mot de passe",
+    "token": "Jeton d'accès",
+    "submit": "Se connecter",
+    "working": "Connexion…"
+  },
+  "nav": {
+    "contacts": "Contacts",
+    "signOut": "Se déconnecter",
+    "status": "État",
+    "language": "Langue",
+    "addressBooks": "Carnets d'adresses",
+    "manageAddressBooks": "Gérer les carnets d'adresses"
+  },
+  "books": {
+    "heading": "Carnets d'adresses",
+    "all": "Tous les contacts",
+    "readOnly": "Lecture seule",
+    "readOnlyHint": "Ce carnet d'adresses ne peut pas être modifié d'ici.",
+    "unknownAccess": "Droits d'écriture inconnus",
+    "unknownAccessHint": "Le serveur n'a pas indiqué si ce carnet peut être modifié. L'édition est proposée ; le serveur la refusera s'il ne peut pas.",
+    "show": "Afficher {{name}}",
+    "hide": "Masquer {{name}}",
+    "count_one": "{{count}} contact",
+    "count_other": "{{count}} contacts"
+  },
+  "list": {
+    "search": "Rechercher un contact…",
+    "searchLabel": "Rechercher un contact",
+    "total_one": "{{count}} contact",
+    "total_other": "{{count}} contacts",
+    "showing": "{{shown}} sur {{total}}",
+    "sort": "Trier par",
+    "sortFamily": "Nom de famille",
+    "sortGiven": "Prénom",
+    "sortOrg": "Organisation",
+    "newContact": "Nouveau contact",
+    "favourites": "Favoris",
+    "allContacts": "Tous",
+    "unreadable_one": "{{count}} carte n'a pas pu être lue. Elle est laissée telle quelle et s'exporte toujours.",
+    "unreadable_other": "{{count}} cartes n'ont pas pu être lues. Elles sont laissées telles quelles et s'exportent toujours.",
+    "truncated": "Ce carnet est trop grand pour être filtré dans le navigateur. La recherche interroge le serveur.",
+    "clearSearch": "Effacer la recherche"
+  },
+  "empty": {
+    "noContacts": "Aucun contact pour l'instant",
+    "noContactsHint": "Ajoutez-en un, ou importez un fichier .vcf.",
+    "noResults": "Rien ne correspond à « {{query}} »",
+    "noResultsHint": "Essayez une partie d'un nom, une adresse e-mail ou un numéro.",
+    "noFavourites": "Aucun contact favori",
+    "noFavouritesHint": "Mettez une étoile à un contact pour le retrouver ici.",
+    "pickOne": "Sélectionnez un contact",
+    "pickOneHint": "Sa fiche complète s'affiche ici."
+  },
+  "error": {
+    "title": "Quelque chose a échoué",
+    "retry": "Réessayer",
+    "unauthenticated": "Votre session a pris fin. Reconnectez-vous.",
+    "csrf": "Cette requête a été refusée par précaution. Rechargez la page et réessayez.",
+    "validation": "Le serveur n'accepte pas cette valeur.",
+    "not_found": "Cet élément n'est plus là.",
+    "conflict": "Ce contact a changé sur le serveur pendant votre modification.",
+    "deleted_elsewhere": "Ce contact a été supprimé ailleurs.",
+    "precondition_required": "GUIVCard n'aurait pas su quelle version il modifiait, donc rien n'a été écrit. Rechargez et réessayez.",
+    "read_only": "Ce carnet d'adresses ne peut pas être modifié d'ici.",
+    "last_book": "C'est le dernier carnet d'adresses, il ne peut pas être supprimé.",
+    "too_large": "Ce fichier est trop volumineux.",
+    "unsupported_media": "GUIVCard ne sait pas lire ce format.",
+    "upstream_error": "Le serveur CardDAV est injoignable, ou a répondu quelque chose d'inattendu.",
+    "session_store_full": "Le serveur gère trop de sessions. Réessayez dans un instant.",
+    "not_configured": "Ce GUIVCard n'a aucun serveur CardDAV configuré.",
+    "offline": "Pas de connexion. Rien n'a été enregistré.",
+    "unknown": "Quelque chose a échoué."
+  }
+}

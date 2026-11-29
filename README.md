@@ -175,17 +175,38 @@ services:
 git clone https://github.com/Tiritibambix/GUIVCard.git
 cd GUIVCard
 pip install -r app/requirements.txt pytest requests-mock
-export SECRET_KEY=dev CARDDAV_URL=http://localhost:5232/{username}/contacts/
+export SECRET_KEY=dev CARDDAV_URL=http://localhost:5232/{username}/
 python -m app.app
 ```
 
 The application is a Python package, so it is started as a module and the
 import root is the repository, not the `app/` directory.
 
+The interface is a separate build. Once, or whenever it changes:
+
+```bash
+cd web && npm ci && npm run build
+```
+
+That writes the bundle into `app/static/app`, which Flask serves, so one
+process serves both the interface and the API. To work on the interface
+itself, run Vite beside Flask instead:
+
+```bash
+cd web && npm run dev          # http://localhost:5173
+```
+
+Vite proxies `/api` to Flask on port 5000, so the browser still sees a single
+origin and the session cookie, `SameSite=Strict` and the CSRF header behave
+exactly as they do in production. **This is the only supported development
+setup**: a permissive CORS header added to avoid the proxy would undo every
+layer that protects a write.
+
 Run the tests — they need no CardDAV server:
 
 ```bash
 python -m pytest tests -q
+cd web && npm run type-check && npm run i18n:check
 ```
 
 ---

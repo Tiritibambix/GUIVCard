@@ -144,6 +144,12 @@ def create_blueprint() -> Blueprint:
         # Contact data is private and must not sit in a shared cache. The photo
         # endpoint overrides this with its own, longer-lived private caching.
         response.headers.setdefault('Cache-Control', 'no-store')
+        # A JSON response loads nothing, so it is allowed nothing. Without
+        # this it would inherit the page interface's policy, per-request
+        # script nonce included, which it has no use for.
+        response.headers.setdefault(
+            'Content-Security-Policy',
+            "default-src 'none'; base-uri 'none'; frame-ancestors 'none'")
         return security.apply_headers(response)
 
     @bp.errorhandler(DavError)
@@ -175,10 +181,11 @@ def create_blueprint() -> Blueprint:
 
     # Imported here rather than at module scope: each route module imports
     # the helpers above, so importing them earlier would be a cycle.
-    from . import auth, books, health
+    from . import auth, books, contacts, health
 
     auth.register(bp)
     books.register(bp)
+    contacts.register(bp)
     health.register(bp)
     return bp
 
