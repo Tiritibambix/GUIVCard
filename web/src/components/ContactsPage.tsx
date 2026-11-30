@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Folder, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
@@ -7,6 +7,7 @@ import { useRoute } from '@/hooks/useRoute'
 import { useBooks } from '@/state/books'
 import { useContacts } from '@/state/contacts'
 import { ContactCard } from './ContactCard'
+import { ContactEditor } from './ContactEditor'
 import { ContactRow } from './ContactRow'
 import { SearchField } from './SearchField'
 import {
@@ -48,6 +49,9 @@ export function ContactsPage() {
   // Which contact is open lives in the URL, so it survives a reload and can
   // be sent to someone.
   const { route, open, close } = useRoute()
+  const [creating, setCreating] = useState(false)
+  const writableBooks = useBooks((state) => state.writableBooks)
+  const canWrite = writableBooks().length > 0
   const selected = route.filename ? { bookId: route.bookId, filename: route.filename } : null
 
   const visibleIds = useMemo(
@@ -55,10 +59,14 @@ export function ContactsPage() {
     [books, hidden],
   )
 
+  // Bumped after a write, so the list catches up with what just changed.
+  const [changeToken, setChangeToken] = useState(0)
+  const noteChange = useCallback(() => setChangeToken((token) => token + 1), [])
+
   useEffect(() => {
     void load(visibleIds)
     // The sort is part of what the server answers, so a change reloads.
-  }, [load, visibleIds, sort])
+  }, [load, visibleIds, sort, changeToken])
 
   const rows = useContacts((state) => state.rows)(visibleIds)
   const total = useContacts((state) => state.total)(visibleIds)
@@ -135,9 +143,12 @@ export function ContactsPage() {
           </button>
           <button
             type="button"
-            disabled
-            title={t('list.newContact')}
-            className="flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white opacity-50 max-md:min-h-11"
+            onClick={() => setCreating(true)}
+            disabled={!canWrite}
+            title={canWrite ? t('list.newContact') : t('books.readOnlyHint')}
+            className={`flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white max-md:min-h-11 ${
+              canWrite ? '' : 'cursor-not-allowed opacity-50'
+            }`}
           >
             <Plus aria-hidden="true" className="h-4 w-4" />
             <span className="hidden sm:inline">{t('list.newContact')}</span>
@@ -222,12 +233,25 @@ export function ContactsPage() {
               bookId={selected.bookId}
               filename={selected.filename}
               onBack={close}
+              onChanged={noteChange}
             />
           ) : (
             <NothingSelected />
           )}
         </div>
       </div>
+
+      {creating && (
+        <ContactEditor
+          onClose={() => setCreating(false)}
+          onSaved={(saved, bookId) => {
+            setCreating(false)
+            noteChange()
+            open(bookId, saved.filename)
+          }}
+          onConflict={() => setCreating(false)}
+        />
+      )}
     </>
   )
 }

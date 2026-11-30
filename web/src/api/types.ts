@@ -145,6 +145,10 @@ export interface Contact {
   favourite: boolean
   initials: string
   photo: { url: string; mime: string } | null
+  /** A photo the card only links to. Reported so it can be shown as an
+   *  address, and never fetched: asking that host for it would tell them who
+   *  is looking at which contact and when. */
+  photo_uri: string
   extra: ExtraField[]
 }
 
@@ -165,4 +169,27 @@ export interface Health {
   sessions: { count: number }
   cache: { books: number; cards: number; bytes: number; limit_bytes: number }
   discovery_log: string[]
+}
+
+/** What the editor sends.
+ *
+ * Every field is optional, and that is the contract rather than laziness: a
+ * field the draft does not carry is one the server leaves exactly as the card
+ * held it. An empty string is not the same instruction as an absent key — it
+ * removes the property — so the editor must send a key only when it means to
+ * act on it.
+ */
+export interface ContactDraft {
+  uid?: string
+  display_name?: string
+  name?: { given?: string; family?: string }
+  org?: string
+  emails?: { value: string; type: string }[]
+  phones?: { value: string; type: string }[]
+  address?: { street?: string; city?: string; postal?: string; country?: string } | null
+  url?: string
+  /** `dd/mm/yyyy`, or `dd/mm` when the year is not known. */
+  birthday?: string
+  note?: string
+  remove_photo?: boolean
 }

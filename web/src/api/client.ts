@@ -8,6 +8,7 @@
 import type {
   Book,
   Contact,
+  ContactDraft,
   ContactIndex,
   ErrorCode,
   Health,
@@ -122,6 +123,32 @@ async function readJson(response: Response): Promise<Record<string, unknown> | n
   }
 }
 
+/** A multipart request. Deliberately not routed through `request`, which
+ *  sets a JSON content type: the browser must choose the multipart boundary
+ *  itself, so no Content-Type is set here at all. */
+async function upload<T>(path: string, form: FormData, etag: string): Promise<T> {
+  let response: Response
+  try {
+    response = await fetch(BASE + path, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'X-CSRF-Token': csrfToken, 'If-Match': etag },
+      credentials: 'same-origin',
+      body: form,
+    })
+  } catch {
+    throw new ApiError('offline', 'The request did not reach the server.')
+  }
+
+  const payload = await readJson(response)
+  if (!response.ok) {
+    const code = (payload?.error as ErrorCode) ?? 'unknown'
+    if (code === 'unauthenticated') onUnauthenticated()
+    throw new ApiError(code, String(payload?.message ?? response.statusText),
+                       response.status, (payload?.details as Record<string, unknown>) ?? {})
+  }
+  return payload as T
+}
+
 function query(params: Record<string, string | undefined>): string {
   const pairs = Object.entries(params).filter(([, value]) => value !== undefined)
   if (pairs.length === 0) return ''
@@ -158,6 +185,44 @@ export const api = {
   contact: (bookId: string, filename: string) =>
     request<Contact>(
       `/books/${encodeURIComponent(bookId)}/contacts/${encodeURIComponent(filename)}`,
+    ),
+
+  createContact: (bookId: string, draft: ContactDraft) =>
+    request<Contact>(`/books/${encodeURIComponent(bookId)}/contacts`, {
+      method: 'POST',
+      body: draft,
+    }),
+
+  /** Only what changed. A field the draft does not mention is left alone by
+   *  the server, which is why this sends a patch rather than a whole card. */
+  updateContact: (bookId: string, filename: string, patch: ContactDraft, etag: string) =>
+    request<Contact>(
+      `/books/${encodeURIComponent(bookId)}/contacts/${encodeURIComponent(filename)}`,
+      { method: 'PATCH', body: patch, etag },
+    ),
+
+  /** Multipart, because an image is not JSON. The CSRF header still applies,
+   *  and it is what stands between this and a cross-site upload. */
+  setPhoto: (bookId: string, filename: string, photo: Blob, etag: string) => {
+    const form = new FormData()
+    form.append('photo', photo, 'photo.jpg')
+    return upload<Contact>(
+      `/books/${encodeURIComponent(bookId)}/contacts/${encodeURIComponent(filename)}/photo`,
+      form,
+      etag,
+    )
+  },
+
+  removePhoto: (bookId: string, filename: string, etag: string) =>
+    request<Contact>(
+      `/books/${encodeURIComponent(bookId)}/contacts/${encodeURIComponent(filename)}/photo`,
+      { method: 'DELETE', etag },
+    ),
+
+  deleteContact: (bookId: string, filename: string, etag: string) =>
+    request<void>(
+      `/books/${encodeURIComponent(bookId)}/contacts/${encodeURIComponent(filename)}`,
+      { method: 'DELETE', etag },
     ),
 
   health: () => request<Health>('/health'),

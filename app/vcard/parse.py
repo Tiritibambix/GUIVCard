@@ -129,7 +129,8 @@ def _empty_contact() -> dict:
         'email': '', 'phone': '', 'org': '',
         'emails': [], 'phones': [],
         'url': '', 'birthday': '', 'note': '',
-        'photo': None, 'photo_mime': 'image/jpeg', 'address': None,
+        'photo': None, 'photo_mime': 'image/jpeg', 'photo_uri': '',
+        'address': None,
         # The detail view shows the whole card; 'address' and 'url' above
         # stay as they are because the editor reads them.
         'addresses': [], 'urls': [], 'extra': [],
@@ -247,6 +248,12 @@ def contact_from_text(text: str, with_photo: bool = True) -> dict:
                 contact['photo_mime'] = detected[1] if detected else 'image/jpeg'
                 contact['photo'] = (base64.b64encode(photo).decode('utf-8')
                                     if with_photo else True)
+            else:
+                # PHOTO;VALUE=uri points somewhere else entirely. It is
+                # reported, never fetched: asking that host for it would tell
+                # them who is looking at which contact and when. The interface
+                # shows the address instead.
+                contact['photo_uri'] = as_str(photo).strip()
     except Exception:
         pass
 

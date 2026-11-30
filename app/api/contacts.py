@@ -79,6 +79,8 @@ def contact_json(book_id: str, filename: str, entry) -> dict:
         'favourite': contact.get('favourite', False),
         'initials': contact.get('initials', '?'),
         'photo': photo,
+        # A photo the card only links to. Shown as an address, never loaded.
+        'photo_uri': contact.get('photo_uri', ''),
         # Everything the editor cannot write, shown so a person can tell it is
         # still there. Each entry names its property so it can be translated.
         'extra': contact.get('extra', []),

@@ -181,12 +181,13 @@ def create_blueprint() -> Blueprint:
 
     # Imported here rather than at module scope: each route module imports
     # the helpers above, so importing them earlier would be a cycle.
-    from . import auth, books, contacts, health
+    from . import auth, books, contacts, health, writes
 
     auth.register(bp)
     books.register(bp)
     contacts.register(bp)
     health.register(bp)
+    writes.register(bp)
     return bp
 
 

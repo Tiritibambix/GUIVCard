@@ -82,6 +82,8 @@ def test_the_interface_loads_nothing_from_anywhere_else(client):
     assert "default-src 'none'" in found
     assert 'https://' not in found          # no font host, no CDN
     assert 'data:' not in found             # no asset is inlined
+    # blob: is the cropper's preview, and the only exception.
+    assert "img-src 'self' blob:" in found
     assert "object-src 'none'" in found
     assert "base-uri 'none'" in found
     assert "frame-ancestors 'none'" in found

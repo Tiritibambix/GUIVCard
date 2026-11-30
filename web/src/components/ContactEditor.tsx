@@ -1,0 +1,517 @@
+import { useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Plus, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { ApiError, api } from '@/api/client'
+import type { Contact, ContactDraft, TypedValue } from '@/api/types'
+import { useFocusTrap } from '@/hooks/useFocusTrap'
+import { useBooks } from '@/state/books'
+import { PhotoPicker } from './PhotoPicker'
+
+/** Creating and changing a contact.
+ *
+ * An explicit form with Save and Cancel, not a field that writes itself when
+ * it loses focus. CardDAV has no per-field write: every save is a whole card,
+ * read and replaced under its version. Saving on each blur would mean a read
+ * and a write per field, a new version tag each time, and a conflict window
+ * per keystroke-group rather than per edit. One button, one write, one thing
+ * to say when it goes wrong.
+ *
+ * Only what changed is sent. A field the draft does not mention is one the
+ * server leaves exactly as the card held it, which is what keeps an edit from
+ * touching the properties this form cannot show.
+ */
+
+const EMAIL_KINDS = ['HOME', 'WORK', 'OTHER']
+const PHONE_KINDS = ['CELL', 'HOME', 'WORK', 'FAX', 'PAGER', 'OTHER']
+
+interface Row {
+  value: string
+  type: string
+  /** A grouped label the card carried, such as 'Desk'. Shown as an option so
+   *  choosing something else is deliberate rather than accidental. */
+  label: string
+}
+
+function rowsFrom(values: TypedValue[] | undefined): Row[] {
+  if (!values || values.length === 0) return [{ value: '', type: '', label: '' }]
+  return values.map((entry) => ({
+    value: entry.value,
+    type: entry.type,
+    label: entry.label,
+  }))
+}
+
+function rowsEqual(left: Row[], right: Row[]): boolean {
+  const clean = (rows: Row[]) =>
+    rows
+      .filter((row) => row.value.trim())
+      .map((row) => `${row.value.trim()}\u001f${row.type}`)
+      .join('\u001e')
+  return clean(left) === clean(right)
+}
+
+export function ContactEditor({
+  contact,
+  bookId,
+  onClose,
+  onSaved,
+  onConflict,
+}: {
+  /** Absent when creating. */
+  contact?: Contact
+  bookId?: string
+  onClose: () => void
+  onSaved: (saved: Contact, bookId: string) => void
+  onConflict: (failure: ApiError) => void
+}) {
+  const { t } = useTranslation()
+  const panel = useRef<HTMLDivElement>(null)
+  useFocusTrap(panel, onClose)
+
+  const books = useBooks((state) => state.books)
+  const defaultBookId = useBooks((state) => state.defaultBookId)
+  const writable = useMemo(
+    () => books.filter((book) => book.read_only !== true),
+    [books],
+  )
+
+  const editing = contact !== undefined
+  const [targetBook, setTargetBook] = useState(
+    () => bookId ?? defaultBookId ?? writable[0]?.book_id ?? '',
+  )
+
+  const [given, setGiven] = useState(contact?.name.given ?? '')
+  const [family, setFamily] = useState(contact?.name.family ?? '')
+  const [org, setOrg] = useState(contact?.org ?? '')
+  const [emails, setEmails] = useState<Row[]>(() => rowsFrom(contact?.emails))
+  const [phones, setPhones] = useState<Row[]>(() => rowsFrom(contact?.phones))
+  const first = contact?.addresses[0]
+  const [street, setStreet] = useState(first?.street ?? '')
+  const [city, setCity] = useState(first?.city ?? '')
+  const [postal, setPostal] = useState(first?.postal ?? '')
+  const [country, setCountry] = useState(first?.country ?? '')
+  const [url, setUrl] = useState(contact?.urls[0] ?? '')
+  const [birthday, setBirthday] = useState(contact?.birthday.text ?? '')
+  const [note, setNote] = useState(contact?.note ?? '')
+
+  const [nameError, setNameError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<ApiError | null>(null)
+
+  // Held rather than sent: the photo is its own request, and sending it
+  // before the card is written would leave a contact with a face and no name
+  // if the save then failed.
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [dropPhoto, setDropPhoto] = useState(false)
+  const [photoFailed, setPhotoFailed] = useState(false)
+
+  function draft(): ContactDraft {
+    const body: ContactDraft = {}
+    const rows = (list: Row[]) =>
+      list
+        .filter((row) => row.value.trim())
+        .map((row) => ({ value: row.value.trim(), type: row.type }))
+
+    if (!editing) {
+      body.display_name = `${given.trim()} ${family.trim()}`.trim()
+      body.name = { given: given.trim(), family: family.trim() }
+      body.org = org.trim()
+      body.emails = rows(emails)
+      body.phones = rows(phones)
+      body.address = { street, city, postal, country }
+      body.url = url.trim()
+      body.birthday = birthday.trim()
+      body.note = note
+      return body
+    }
+
+    // Editing: mention a field only when it actually moved, so the save
+    // cannot disturb anything the person did not touch.
+    if (given.trim() !== contact.name.given || family.trim() !== contact.name.family) {
+      body.name = { given: given.trim(), family: family.trim() }
+      body.display_name = `${given.trim()} ${family.trim()}`.trim()
+    }
+    if (org.trim() !== contact.org) body.org = org.trim()
+    if (!rowsEqual(emails, rowsFrom(contact.emails))) body.emails = rows(emails)
+    if (!rowsEqual(phones, rowsFrom(contact.phones))) body.phones = rows(phones)
+    if (
+      street !== (first?.street ?? '') ||
+      city !== (first?.city ?? '') ||
+      postal !== (first?.postal ?? '') ||
+      country !== (first?.country ?? '')
+    ) {
+      body.address = { street, city, postal, country }
+    }
+    if (url.trim() !== (contact.urls[0] ?? '')) body.url = url.trim()
+    if (birthday.trim() !== contact.birthday.text) body.birthday = birthday.trim()
+    if (note !== contact.note) body.note = note
+    return body
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!given.trim() && !family.trim()) {
+      setNameError(t('editor.nameRequired'))
+      return
+    }
+
+    const body = draft()
+    if (editing && Object.keys(body).length === 0) {
+      onClose()
+      return
+    }
+
+    setBusy(true)
+    setFailure(null)
+    setPhotoFailed(false)
+    try {
+      let saved = editing
+        ? await api.updateContact(contact.book_id, contact.filename, body, contact.etag)
+        : await api.createContact(targetBook, body)
+      const bookOf = editing ? contact.book_id : targetBook
+
+      // The photo rides on the ETag the save just returned, so it replaces
+      // exactly the version that was written a moment ago.
+      if (photo || dropPhoto) {
+        try {
+          saved = photo
+            ? await api.setPhoto(bookOf, saved.filename, photo, saved.etag)
+            : await api.removePhoto(bookOf, saved.filename, saved.etag)
+        } catch {
+          // The card is saved; only the photo is not, and saying so is
+          // better than reporting the whole save as failed.
+          setPhotoFailed(true)
+          setBusy(false)
+          return
+        }
+      }
+
+      onSaved(saved, bookOf)
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : null
+      if (problem && (problem.code === 'conflict' || problem.code === 'deleted_elsewhere')) {
+        // Not shown here: the card behind this form says what happened and
+        // offers the way out, and this form keeps what was typed.
+        onConflict(problem)
+        return
+      }
+      setFailure(problem)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const message = failure ? t(`error.${failure.code}`, { defaultValue: '' }) : ''
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm md:items-center md:p-4">
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={editing ? t('editor.editTitle') : t('editor.newTitle')}
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border border-border2 bg-surface p-5 md:max-w-lg md:rounded-2xl md:p-6"
+      >
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border2 md:hidden" />
+
+        <div className="mb-5 flex items-center justify-between">
+          <h2 className="font-display text-xl text-text">
+            {editing ? t('editor.editTitle') : t('editor.newTitle')}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('editor.close')}
+            className="touch-target rounded-lg border border-border2 p-1.5 text-muted hover:bg-surface2 hover:text-text"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <form onSubmit={submit}>
+          <PhotoPicker
+            name={`${given} ${family}`.trim() || contact?.display_name || '?'}
+            initials={contact?.initials ?? initialsOf(given, family)}
+            currentUrl={contact?.photo?.url}
+            pending={photo}
+            removed={dropPhoto}
+            onPick={(blob) => {
+              setPhoto(blob)
+              setDropPhoto(false)
+            }}
+            onRemove={() => {
+              setPhoto(null)
+              setDropPhoto(true)
+            }}
+            onUndoRemove={() => setDropPhoto(false)}
+          />
+
+          {contact?.photo_uri && !contact.photo && (
+            <p className="mt-2 text-xs leading-relaxed text-muted2">
+              {t('photo.linked')}
+            </p>
+          )}
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label={t('editor.givenName')}>
+              <input
+                value={given}
+                onChange={(event) => {
+                  setGiven(event.target.value)
+                  setNameError('')
+                }}
+                autoFocus
+                className={inputClass}
+              />
+            </Field>
+            <Field label={t('editor.familyName')}>
+              <input
+                value={family}
+                onChange={(event) => {
+                  setFamily(event.target.value)
+                  setNameError('')
+                }}
+                className={inputClass}
+              />
+            </Field>
+          </div>
+          {/* Reserved height: the error appearing must not shift the save
+              button out from under a finger already on its way to it. */}
+          <p className="min-h-5 pt-1 text-xs text-danger" role="alert">
+            {nameError}
+          </p>
+
+          <Field label={t('editor.org')}>
+            <input value={org} onChange={(e) => setOrg(e.target.value)} className={inputClass} />
+          </Field>
+
+          {!editing && writable.length > 1 && (
+            <Field label={t('editor.addressBook')}>
+              <select
+                value={targetBook}
+                onChange={(event) => setTargetBook(event.target.value)}
+                className={inputClass}
+              >
+                {writable.map((book) => (
+                  <option key={book.book_id} value={book.book_id}>
+                    {book.display_name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+
+          <Rows
+            title={t('editor.emails')}
+            addLabel={t('editor.addEmail')}
+            kinds={EMAIL_KINDS}
+            rows={emails}
+            onChange={setEmails}
+            inputMode="email"
+          />
+          <Rows
+            title={t('editor.phones')}
+            addLabel={t('editor.addPhone')}
+            kinds={PHONE_KINDS}
+            rows={phones}
+            onChange={setPhones}
+            inputMode="tel"
+          />
+
+          <SectionLabel>{t('editor.address')}</SectionLabel>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label={t('editor.street')}>
+              <input value={street} onChange={(e) => setStreet(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t('editor.city')}>
+              <input value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t('editor.postal')}>
+              <input value={postal} onChange={(e) => setPostal(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t('editor.country')}>
+              <input value={country} onChange={(e) => setCountry(e.target.value)} className={inputClass} />
+            </Field>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label={t('editor.website')}>
+              <input value={url} onChange={(e) => setUrl(e.target.value)} className={inputClass} />
+            </Field>
+            <Field label={t('editor.birthday')} hint={t('editor.birthdayHint')}>
+              <input
+                value={birthday}
+                onChange={(e) => setBirthday(e.target.value)}
+                placeholder="31/12/1990"
+                inputMode="numeric"
+                className={inputClass}
+              />
+            </Field>
+          </div>
+
+          <Field label={t('editor.note')}>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              className={`${inputClass} resize-y`}
+            />
+          </Field>
+
+          {message && (
+            <p role="alert" className="mt-3 text-sm text-danger">
+              {message}
+            </p>
+          )}
+          {photoFailed && (
+            <p role="alert" className="mt-3 text-sm text-warn">
+              {t('photo.notSaved')}
+            </p>
+          )}
+
+          <div className="mt-6 flex justify-end gap-2 border-t border-border pt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-border2 px-4 py-2 text-sm text-muted hover:bg-surface2 hover:text-text"
+            >
+              {t('editor.cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={busy}
+              className="rounded-xl bg-accent px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+            >
+              {busy ? t('editor.saving') : t('editor.save')}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function initialsOf(given: string, family: string): string {
+  const letters = `${given.trim()[0] ?? ''}${family.trim()[0] ?? ''}`
+  return letters.toUpperCase() || '?'
+}
+
+const inputClass =
+  'w-full rounded-xl border border-border2 bg-bg px-3 py-2.5 text-sm text-text placeholder:text-muted2 focus:border-accent'
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <h3 className="mb-2 mt-5 border-b border-border pb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
+      {children}
+    </h3>
+  )
+}
+
+function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string
+  hint?: string
+  children: React.ReactNode
+}) {
+  return (
+    <label className="mt-3 block">
+      <span className="text-[0.7rem] font-medium uppercase tracking-wider text-muted">
+        {label}
+        {hint && <span className="ml-1.5 normal-case tracking-normal text-muted2">{hint}</span>}
+      </span>
+      <span className="mt-1.5 block">{children}</span>
+    </label>
+  )
+}
+
+/** A multi-valued field: a kind, a value, and a way to remove the row. */
+function Rows({
+  title,
+  addLabel,
+  kinds,
+  rows,
+  onChange,
+  inputMode,
+}: {
+  title: string
+  addLabel: string
+  kinds: string[]
+  rows: Row[]
+  onChange: (rows: Row[]) => void
+  inputMode: 'email' | 'tel'
+}) {
+  const { t } = useTranslation()
+
+  const set = (index: number, patch: Partial<Row>) =>
+    onChange(rows.map((row, position) => (position === index ? { ...row, ...patch } : row)))
+
+  return (
+    <div className="mt-4">
+      <h3 className="text-[0.7rem] font-medium uppercase tracking-wider text-muted">
+        {title}
+      </h3>
+      <div className="mt-1.5 space-y-2">
+        {rows.map((row, index) => {
+          // A kind the card carried that this interface does not manage is
+          // offered as an option, so choosing another one is a decision rather
+          // than an accident of the dropdown not having it.
+          const options = row.label && !row.type ? [row.label, ...kinds] : kinds
+          return (
+            <div key={index} className="flex items-center gap-2">
+              <select
+                value={row.type || (row.label ? row.label : '')}
+                onChange={(event) => {
+                  const chosen = event.target.value
+                  set(index, kinds.includes(chosen)
+                    ? { type: chosen, label: '' }
+                    : { type: '', label: chosen })
+                }}
+                aria-label={t('editor.kind')}
+                className="w-28 shrink-0 rounded-xl border border-border2 bg-bg px-2 py-2.5 text-xs text-muted focus:border-accent"
+              >
+                <option value="">{t('editor.noKind')}</option>
+                {options.map((kind) => (
+                  <option key={kind} value={kind}>
+                    {kinds.includes(kind) ? t(`type.${kind}`, { defaultValue: kind }) : kind}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={row.value}
+                onChange={(event) => set(index, { value: event.target.value })}
+                // Deliberately not type="email": an odd address already on a
+                // card must not block an unrelated edit from being saved.
+                inputMode={inputMode}
+                className={`${inputClass} flex-1`}
+              />
+              {rows.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => onChange(rows.filter((_, position) => position !== index))}
+                  aria-label={t('editor.removeRow')}
+                  className="touch-target shrink-0 rounded-lg border border-border2 p-2 text-muted2 hover:border-danger/30 hover:bg-danger/10 hover:text-danger"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange([...rows, { value: '', type: '', label: '' }])}
+        className="mt-2 flex items-center gap-1.5 rounded-lg border border-dashed border-border2 px-3 py-1.5 text-xs text-muted hover:border-solid hover:bg-surface2 hover:text-text"
+      >
+        <Plus aria-hidden="true" className="h-3 w-3" />
+        {addLabel}
+      </button>
+    </div>
+  )
+}

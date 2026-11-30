@@ -32,7 +32,11 @@ CSP = (
     "script-src 'self'; "
     "style-src 'self'; "
     "style-src-attr 'unsafe-inline'; "
-    "img-src 'self'; "
+    # blob: is for the photo cropper's preview and nothing else: the image
+    # the person chose never leaves the browser until they accept the crop.
+    # data: stays out, because no asset is inlined and a card's own PHOTO is
+    # served from this origin.
+    "img-src 'self' blob:; "
     "font-src 'self'; "
     "connect-src 'self'; "
     "manifest-src 'self'; "

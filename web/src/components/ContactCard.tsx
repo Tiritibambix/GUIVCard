@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft, Star } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, Pencil, Star, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/api/client'
@@ -7,6 +7,8 @@ import type { Contact, ExtraField, TypedValue } from '@/api/types'
 import { addressLines, mailtoHref, telHref, webHref } from '@/lib/links'
 import { useBooks } from '@/state/books'
 import { Avatar } from './Avatar'
+import { ConfirmDialog } from './ConfirmDialog'
+import { ContactEditor } from './ContactEditor'
 import { Failure } from './States'
 
 /** The whole card, read-only.
@@ -21,14 +23,24 @@ export function ContactCard({
   bookId,
   filename,
   onBack,
+  onChanged,
 }: {
   bookId: string
   filename: string
   onBack: () => void
+  /** Told when the card was saved or removed, so the list catches up. */
+  onChanged: () => void
 }) {
   const { t } = useTranslation()
   const [contact, setContact] = useState<Contact | null>(null)
   const [error, setError] = useState<ApiError | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  /** A write that lost its race. The card says so and offers the way out;
+   *  the editor behind it keeps what was typed until then. */
+  const [clash, setClash] = useState<ApiError | null>(null)
+  const [reloadToken, setReloadToken] = useState(0)
   const books = useBooks((state) => state.books)
 
   useEffect(() => {
@@ -46,18 +58,50 @@ export function ContactCard({
     return () => {
       current = false
     }
-  }, [bookId, filename])
+  }, [bookId, filename, reloadToken])
+
+  const reload = useCallback(() => {
+    setClash(null)
+    setEditing(false)
+    setReloadToken((token) => token + 1)
+    onChanged()
+  }, [onChanged])
+
+  async function remove() {
+    if (!contact) return
+    setDeleting(true)
+    try {
+      await api.deleteContact(contact.book_id, contact.filename, contact.etag)
+      setConfirming(false)
+      onChanged()
+      onBack()
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : null
+      setConfirming(false)
+      if (problem?.code === 'deleted_elsewhere') {
+        // Already gone, which is what was wanted.
+        onChanged()
+        onBack()
+        return
+      }
+      setClash(problem)
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   if (error) return <Failure error={error} />
   if (!contact) return <CardSkeleton />
 
   const book = books.find((item) => item.book_id === contact.book_id)
+  const writable = book ? book.read_only !== true : true
   const sections = [
     <Typed key="email" title={t('card.email')} values={contact.emails} kind="email" />,
     <Typed key="phone" title={t('card.phone')} values={contact.phones} kind="phone" />,
     <Addresses key="address" contact={contact} />,
     <Websites key="web" contact={contact} />,
     <Birthday key="bday" contact={contact} />,
+    <LinkedPhoto key="photo-uri" contact={contact} />,
     <Note key="note" contact={contact} />,
     <Labels key="labels" contact={contact} />,
   ].filter(Boolean)
@@ -74,6 +118,31 @@ export function ContactCard({
         <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         {t('card.back')}
       </button>
+
+      {clash && (
+        <div
+          role="alert"
+          className="mb-4 rounded-xl border border-warn/25 bg-warn/10 px-4 py-3"
+        >
+          <p className="text-sm font-medium text-warn">
+            {clash.code === 'deleted_elsewhere'
+              ? t('editor.deletedTitle')
+              : t('editor.conflictTitle')}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            {clash.code === 'deleted_elsewhere'
+              ? t('editor.deletedBody')
+              : t('editor.conflictBody')}
+          </p>
+          <button
+            type="button"
+            onClick={reload}
+            className="mt-3 rounded-lg border border-border2 px-3 py-1.5 text-xs text-muted hover:bg-surface2 hover:text-text"
+          >
+            {t('editor.reload')}
+          </button>
+        </div>
+      )}
 
       <header className="flex items-start gap-4">
         <Avatar
@@ -104,7 +173,55 @@ export function ContactCard({
             </p>
           )}
         </div>
+
+        {writable && (
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              aria-label={t('editor.edit')}
+              title={t('editor.edit')}
+              className="touch-target rounded-lg border border-border2 p-2 text-muted hover:bg-surface2 hover:text-text"
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(true)}
+              aria-label={t('editor.delete')}
+              title={t('editor.delete')}
+              className="touch-target rounded-lg border border-border2 p-2 text-muted hover:border-danger/30 hover:bg-danger/10 hover:text-danger"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        )}
       </header>
+
+      {editing && (
+        <ContactEditor
+          contact={contact}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setEditing(false)
+            setContact(saved)
+            onChanged()
+          }}
+          onConflict={setClash}
+        />
+      )}
+
+      {confirming && (
+        <ConfirmDialog
+          title={t('editor.deleteTitle')}
+          body={t('editor.deleteBody')}
+          confirmLabel={t('editor.delete')}
+          danger
+          busy={deleting}
+          onConfirm={() => void remove()}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
 
       <div className="mt-6 space-y-5">{sections}</div>
 
@@ -249,6 +366,19 @@ function Birthday({ contact }: { contact: Contact }) {
   return (
     <Section title={t('card.birthday')}>
       <span className="text-text">{shown}</span>
+    </Section>
+  )
+}
+
+function LinkedPhoto({ contact }: { contact: Contact }) {
+  const { t } = useTranslation()
+  if (!contact.photo_uri || contact.photo) return null
+  return (
+    <Section title={t('card.photo')}>
+      {/* Shown as an address, never loaded: fetching it would tell that host
+          who is looking at which contact and when. */}
+      <p className="text-xs leading-relaxed text-muted2">{t('photo.linked')}</p>
+      <p className="text-text [overflow-wrap:anywhere]">{contact.photo_uri}</p>
     </Section>
   )
 }

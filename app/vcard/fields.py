@@ -105,77 +105,101 @@ def _set_typed_list(vobj, name: str, entries: List[dict], managed: Tuple[str, ..
 def apply_contact_fields(vobj, data: Dict) -> None:
     """Apply the editor's fields onto a parsed card, in place.
 
-    Any property the editor does not own is left exactly as it was parsed.
+    A key present in `data` is applied; a key absent from it leaves that
+    property exactly as the card held it. That is what lets the interface send
+    only what changed: editing a note must not be a reason to touch a phone
+    number, let alone remove one.
+
+    An empty value is not an absent one. {'NOTE': ''} removes the note, while
+    a payload with no NOTE key at all leaves it where it is. The difference is
+    the whole mechanism, and it is why this reads `in data` rather than
+    `data.get(..., '')`.
+
+    Any property the editor does not own is left exactly as it was parsed,
+    whatever is in `data`.
     """
-    fn = data.get('FN', '').strip()
-    if not fn:
-        raise ValueError("A first name is required.")
-    _set_text(vobj, 'fn', fn)
+    if 'FN' in data:
+        fn = (data['FN'] or '').strip()
+        if not fn:
+            raise ValueError("A first name is required.")
+        _set_text(vobj, 'fn', fn)
 
     # N: only the family and given components are edited, so a prefix, suffix
-    # or middle name already on the card is kept.
-    name_line = _first(vobj, 'n')
-    if name_line is None:
-        name_line = vobj.add('n')
-    if not isinstance(name_line.value, vobject.vcard.Name):
-        name_line.value = vobject.vcard.Name()
-        name_line.isNative = True
-    name_line.value.family = data.get('LAST_NAME', '')
-    name_line.value.given = data.get('FIRST_NAME', '')
+    # or middle name already on the card is kept. Either component on its own
+    # is enough of a reason to touch the line; neither leaves it untouched.
+    if 'FIRST_NAME' in data or 'LAST_NAME' in data:
+        name_line = _first(vobj, 'n')
+        if name_line is None:
+            name_line = vobj.add('n')
+        if not isinstance(name_line.value, vobject.vcard.Name):
+            name_line.value = vobject.vcard.Name()
+            name_line.isNative = True
+        if 'LAST_NAME' in data:
+            name_line.value.family = data['LAST_NAME'] or ''
+        if 'FIRST_NAME' in data:
+            name_line.value.given = data['FIRST_NAME'] or ''
 
     # ORG is a list of organization and sub-unit components; only the first is
     # editable, so any sub-unit survives.
-    org = data.get('ORG', '')
-    org_line = _first(vobj, 'org')
-    if org:
-        if org_line is None:
-            org_line = vobj.add('org')
-        if isinstance(org_line.value, list) and org_line.value:
-            org_line.value[0] = org
-        else:
-            org_line.value = [org]
-            org_line.isNative = True
-    elif org_line is not None:
-        vobj.remove(org_line)
+    if 'ORG' in data:
+        org = data['ORG'] or ''
+        org_line = _first(vobj, 'org')
+        if org:
+            if org_line is None:
+                org_line = vobj.add('org')
+            if isinstance(org_line.value, list) and org_line.value:
+                org_line.value[0] = org
+            else:
+                org_line.value = [org]
+                org_line.isNative = True
+        elif org_line is not None:
+            vobj.remove(org_line)
 
-    _set_typed_list(vobj, 'email', data.get('EMAILS', []), MANAGED_EMAIL_TYPES)
-    _set_typed_list(vobj, 'tel', data.get('TELS', []), MANAGED_TEL_TYPES)
-    _set_text(vobj, 'url', data.get('URL', ''))
+    if 'EMAILS' in data:
+        _set_typed_list(vobj, 'email', data['EMAILS'] or [], MANAGED_EMAIL_TYPES)
+    if 'TELS' in data:
+        _set_typed_list(vobj, 'tel', data['TELS'] or [], MANAGED_TEL_TYPES)
+    if 'URL' in data:
+        _set_text(vobj, 'url', data['URL'] or '')
+
     # A year-less birthday keeps the form the card already used, so a card
     # written by an Apple device stays readable to Apple devices. _set_text
     # assigns to the existing line, which carries X-APPLE-OMIT-YEAR along.
-    bday = data.get('BDAY', '')
-    bday_line = _first(vobj, 'bday')
-    if bday_line is not None:
-        was_apple = (
-            'X-APPLE-OMIT-YEAR' in bday_line.params
-            or str(bday_line.value).strip().startswith(APPLE_OMIT_YEAR)
-        )
-        if bday.startswith('--') and was_apple:
-            bday = f"{APPLE_OMIT_YEAR}-{bday[2:4]}-{bday[4:6]}"
-        elif not bday.startswith('--'):
-            # The user supplied a real year; the marker no longer applies.
-            bday_line.params.pop('X-APPLE-OMIT-YEAR', None)
-    _set_text(vobj, 'bday', bday)
+    if 'BDAY' in data:
+        bday = data['BDAY'] or ''
+        bday_line = _first(vobj, 'bday')
+        if bday_line is not None:
+            was_apple = (
+                'X-APPLE-OMIT-YEAR' in bday_line.params
+                or str(bday_line.value).strip().startswith(APPLE_OMIT_YEAR)
+            )
+            if bday.startswith('--') and was_apple:
+                bday = f"{APPLE_OMIT_YEAR}-{bday[2:4]}-{bday[4:6]}"
+            elif not bday.startswith('--'):
+                # The user supplied a real year; the marker no longer applies.
+                bday_line.params.pop('X-APPLE-OMIT-YEAR', None)
+        _set_text(vobj, 'bday', bday)
 
-    _set_text(vobj, 'note', data.get('NOTE', ''))
+    if 'NOTE' in data:
+        _set_text(vobj, 'note', data['NOTE'] or '')
 
     # ADR: the form edits four of the seven components. The post box, extended
     # address and region stay as they were.
-    adr = data.get('ADR') or {}
-    adr_line = _first(vobj, 'adr')
-    if any(adr.values()):
-        if adr_line is None:
-            adr_line = vobj.add('adr')
-        if not isinstance(adr_line.value, vobject.vcard.Address):
-            adr_line.value = vobject.vcard.Address()
-            adr_line.isNative = True
-        adr_line.value.street = adr.get('street', '')
-        adr_line.value.city = adr.get('city', '')
-        adr_line.value.code = adr.get('postal', '')
-        adr_line.value.country = adr.get('country', '')
-    elif adr_line is not None:
-        vobj.remove(adr_line)
+    if 'ADR' in data:
+        adr = data['ADR'] or {}
+        adr_line = _first(vobj, 'adr')
+        if any(adr.values()):
+            if adr_line is None:
+                adr_line = vobj.add('adr')
+            if not isinstance(adr_line.value, vobject.vcard.Address):
+                adr_line.value = vobject.vcard.Address()
+                adr_line.isNative = True
+            adr_line.value.street = adr.get('street', '')
+            adr_line.value.city = adr.get('city', '')
+            adr_line.value.code = adr.get('postal', '')
+            adr_line.value.country = adr.get('country', '')
+        elif adr_line is not None:
+            vobj.remove(adr_line)
 
     # PHOTO is replaced only when a new file was uploaded, so an existing photo
     # is never re-encoded or dropped by an edit that did not concern it.
