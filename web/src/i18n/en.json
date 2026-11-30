@@ -79,5 +79,49 @@
     "not_configured": "This GUIVCard has no CardDAV server configured.",
     "offline": "No connection. Nothing has been saved.",
     "unknown": "Something went wrong."
+  },
+  "card": {
+    "back": "Back to the list",
+    "email": "E-mail",
+    "phone": "Phone",
+    "address": "Address",
+    "work": "Work",
+    "website": "Website",
+    "birthday": "Birthday",
+    "note": "Notes",
+    "labels": "Labels",
+    "otherFields": "Other fields on this card",
+    "otherFieldsHint": "The editor cannot change these, but saving a contact keeps every one of them exactly as the card held it.",
+    "nothingElse": "Nothing else on this card.",
+    "truncated": "shortened",
+    "inBook": "In {{name}}"
+  },
+  "type": {
+    "HOME": "home",
+    "WORK": "work",
+    "OTHER": "other",
+    "CELL": "mobile",
+    "FAX": "fax",
+    "PAGER": "pager"
+  },
+  "property": {
+    "nickname": "Nickname",
+    "title": "Job title",
+    "role": "Role",
+    "impp": "Instant messaging",
+    "geo": "Coordinates",
+    "tz": "Time zone",
+    "lang": "Language",
+    "anniversary": "Anniversary",
+    "related": "Related",
+    "member": "Group member",
+    "source": "Source",
+    "gender": "Gender",
+    "x-phonetic-first-name": "Phonetic first name",
+    "x-phonetic-last-name": "Phonetic last name",
+    "n.prefix": "Name prefix",
+    "n.additional": "Middle name",
+    "n.suffix": "Name suffix",
+    "org.unit": "Organisation unit"
   }
 }

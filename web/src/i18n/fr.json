@@ -79,5 +79,49 @@
     "not_configured": "Ce GUIVCard n'a aucun serveur CardDAV configuré.",
     "offline": "Pas de connexion. Rien n'a été enregistré.",
     "unknown": "Quelque chose a échoué."
+  },
+  "card": {
+    "back": "Retour à la liste",
+    "email": "E-mail",
+    "phone": "Téléphone",
+    "address": "Adresse",
+    "work": "Travail",
+    "website": "Site web",
+    "birthday": "Anniversaire",
+    "note": "Notes",
+    "labels": "Étiquettes",
+    "otherFields": "Autres champs de cette carte",
+    "otherFieldsHint": "L'éditeur ne peut pas les modifier, mais enregistrer un contact les conserve tous exactement tels que la carte les portait.",
+    "nothingElse": "Rien d’autre sur cette carte.",
+    "truncated": "abrégé",
+    "inBook": "Dans {{name}}"
+  },
+  "type": {
+    "HOME": "domicile",
+    "WORK": "travail",
+    "OTHER": "autre",
+    "CELL": "mobile",
+    "FAX": "fax",
+    "PAGER": "bipeur"
+  },
+  "property": {
+    "nickname": "Surnom",
+    "title": "Fonction",
+    "role": "Rôle",
+    "impp": "Messagerie instantanée",
+    "geo": "Coordonnées",
+    "tz": "Fuseau horaire",
+    "lang": "Langue",
+    "anniversary": "Anniversaire",
+    "related": "Lié à",
+    "member": "Membre du groupe",
+    "source": "Source",
+    "gender": "Genre",
+    "x-phonetic-first-name": "Prénom phonétique",
+    "x-phonetic-last-name": "Nom phonétique",
+    "n.prefix": "Civilité",
+    "n.additional": "Deuxième prénom",
+    "n.suffix": "Suffixe du nom",
+    "org.unit": "Service"
   }
 }

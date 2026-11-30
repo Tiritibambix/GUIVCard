@@ -134,7 +134,12 @@ export interface Contact {
   phones: TypedValue[]
   addresses: Address[]
   urls: string[]
-  birthday: string
+  birthday: {
+    /** Exactly as the card stored it, for a value no calendar represents. */
+    text: string
+    /** null when the text is not a date, so the interface shows it as it came. */
+    parts: { day: number; month: number; year: number | null } | null
+  }
   note: string
   categories: string[]
   favourite: boolean

@@ -22,6 +22,10 @@ from tests.test_discovery import multistatus
 
 CONTACTS_BOOK = discovery.book_id_for('/alice/contacts/')
 
+#: vCard's line ending, spelled out because a bare '\n' in a fixture is the
+#: kind of thing a server quietly refuses.
+CRLF = '\r\n'
+
 
 def jpeg_bytes(width=600, height=400, colour=(10, 120, 200)) -> bytes:
     buffer = io.BytesIO()
@@ -354,6 +358,54 @@ def test_categories_are_not_repeated_under_other_fields(client):
         body = client.get('/api/books/%s/contacts/c3.vcf'
                           % CONTACTS_BOOK).get_json()
     assert all(field['property'] != 'categories' for field in body['extra'])
+
+
+def test_a_birthday_is_sent_as_parts_so_it_can_be_read_in_any_language(client):
+    signed_in(client)
+    with_bday = card('c7', 'Ada Byron', extra='BDAY:1815-12-10')
+    with dav_with(('c7.vcf', '"e7"', with_bday)):
+        body = client.get('/api/books/%s/contacts/c7.vcf' % CONTACTS_BOOK).get_json()
+    # The server does not decide how a date reads; the interface does, from the
+    # components, without ever constructing an instant from them.
+    assert body['birthday']['parts'] == {'day': 10, 'month': 12, 'year': 1815}
+    assert body['birthday']['text'] == '10/12/1815'
+
+
+def test_a_year_less_birthday_reports_no_year_rather_than_inventing_one(client):
+    signed_in(client)
+    with_bday = card('c8', 'No Year', extra='BDAY:--0416')
+    with dav_with(('c8.vcf', '"e8"', with_bday)):
+        body = client.get('/api/books/%s/contacts/c8.vcf' % CONTACTS_BOOK).get_json()
+    assert body['birthday']['parts'] == {'day': 16, 'month': 4, 'year': None}
+
+
+def test_a_birthday_no_calendar_can_hold_is_passed_through_as_text(client):
+    signed_in(client)
+    with_bday = card('c9', 'Vague', extra='BDAY;VALUE=text:circa 1800')
+    with dav_with(('c9.vcf', '"e9"', with_bday)):
+        body = client.get('/api/books/%s/contacts/c9.vcf' % CONTACTS_BOOK).get_json()
+    assert body['birthday']['parts'] is None
+    assert body['birthday']['text'] == 'circa 1800'
+
+
+def test_a_grouped_label_is_not_repeated_under_other_fields(client):
+    """It is already the kind of the line it belongs to.
+
+    Listing it again would show 'Desk' twice: once beside the number and once
+    as a field of its own.
+    """
+    signed_in(client)
+    apple = CRLF.join([
+        'BEGIN:VCARD', 'VERSION:3.0', 'UID:ap1', 'FN:Ada Lovelace',
+        'N:Lovelace;Ada;;;',
+        'item1.TEL:+33100000002', 'item1.X-ABLabel:Desk',
+        'END:VCARD', '',
+    ])
+    with dav_with(('ap1.vcf', '"ea"', apple)):
+        body = client.get('/api/books/%s/contacts/ap1.vcf'
+                          % CONTACTS_BOOK).get_json()
+    assert body['phones'][0]['label'] == 'Desk'
+    assert all(field['property'] != 'x-ablabel' for field in body['extra'])
 
 
 def test_a_card_detail_carries_a_photo_descriptor_not_the_bytes(client):

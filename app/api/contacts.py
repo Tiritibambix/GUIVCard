@@ -9,6 +9,7 @@ from flask import Response, g, jsonify, request
 
 from .. import config
 from ..carddav import urls
+from ..vcard.birthday import split_display
 from ..carddav.sync import CACHE
 from ..vcard import index as index_module
 from ..vcard.parse import contact_from_text, photo_from_text
@@ -66,7 +67,13 @@ def contact_json(book_id: str, filename: str, entry) -> dict:
         'phones': contact.get('phones', []),
         'addresses': contact.get('addresses', []),
         'urls': contact.get('urls', []),
-        'birthday': contact.get('birthday', ''),
+        'birthday': {
+            # Both: the parts for an interface that knows the reader's
+            # language, and the text exactly as stored for a card that holds
+            # something no calendar can represent.
+            'text': contact.get('birthday', ''),
+            'parts': split_display(contact.get('birthday', '')),
+        },
         'note': contact.get('note', ''),
         'categories': contact.get('categories', []),
         'favourite': contact.get('favourite', False),

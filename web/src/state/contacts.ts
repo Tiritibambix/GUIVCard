@@ -5,6 +5,9 @@ import type { ContactIndex, ContactRow, SortOrder } from '@/api/types'
 
 /** The contact list, assembled from the indexes of the visible books.
  *
+ * Which contact is open is deliberately not here: that lives in the URL, so a
+ * card can be reloaded, bookmarked and sent to someone. See hooks/useRoute.
+ *
  * Filtering happens here, on the copy the browser already has, so typing in
  * the search box costs nothing. The server-side search exists only for a book
  * too large to have been sent whole, which the index reports as `truncated`.
@@ -19,14 +22,11 @@ interface ContactsState {
   query: string
   sort: SortOrder
   view: 'all' | 'favourites'
-  selected: { bookId: string; filename: string } | null
 
   load: (bookIds: string[]) => Promise<void>
   setQuery: (query: string) => void
   setSort: (sort: SortOrder) => void
   setView: (view: 'all' | 'favourites') => void
-  select: (bookId: string, filename: string) => void
-  clearSelection: () => void
 
   rows: (bookIds: string[]) => ContactRow[]
   total: (bookIds: string[]) => number
@@ -62,7 +62,6 @@ export const useContacts = create<ContactsState>((set, get) => ({
   query: '',
   sort: 'family',
   view: 'all',
-  selected: null,
 
   async load(bookIds) {
     if (bookIds.length === 0) {
@@ -101,14 +100,6 @@ export const useContacts = create<ContactsState>((set, get) => ({
 
   setView(view) {
     set({ view })
-  },
-
-  select(bookId, filename) {
-    set({ selected: { bookId, filename } })
-  },
-
-  clearSelection() {
-    set({ selected: null })
   },
 
   rows(bookIds) {

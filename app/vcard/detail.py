@@ -22,6 +22,12 @@ DETAIL_SHOWN_PROPERTIES = frozenset({
     # Read in their own right: CATEGORIES is the label mechanism and KIND is
     # what distinguishes a group card from a person.
     'categories', 'kind',
+    # A grouped X-ABLabel is how an Apple device says a number is a home
+    # number. It is read as the kind of the line it belongs to, so listing it
+    # here as well would show 'Bureau' twice: once as a phone's kind and once
+    # as a field of its own. It is still preserved on save, like any property
+    # the editor does not own.
+    'x-ablabel',
 })
 
 # Payloads that a list of text cannot usefully show.

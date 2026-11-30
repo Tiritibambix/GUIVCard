@@ -1,0 +1,351 @@
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Star } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+
+import { ApiError, api } from '@/api/client'
+import type { Contact, ExtraField, TypedValue } from '@/api/types'
+import { addressLines, mailtoHref, telHref, webHref } from '@/lib/links'
+import { useBooks } from '@/state/books'
+import { Avatar } from './Avatar'
+import { Failure } from './States'
+
+/** The whole card, read-only.
+ *
+ * Everything the card holds is shown, including the properties the editor
+ * cannot write: a contact synced from another client may carry a nickname, a
+ * job title, an IMPP address or an X- extension this application has never
+ * heard of, all of which survive a save. Showing them is the only way a person
+ * can tell they are still there.
+ */
+export function ContactCard({
+  bookId,
+  filename,
+  onBack,
+}: {
+  bookId: string
+  filename: string
+  onBack: () => void
+}) {
+  const { t } = useTranslation()
+  const [contact, setContact] = useState<Contact | null>(null)
+  const [error, setError] = useState<ApiError | null>(null)
+  const books = useBooks((state) => state.books)
+
+  useEffect(() => {
+    let current = true
+    setContact(null)
+    setError(null)
+    api
+      .contact(bookId, filename)
+      .then((loaded) => {
+        if (current) setContact(loaded)
+      })
+      .catch((failure: unknown) => {
+        if (current) setError(failure instanceof ApiError ? failure : null)
+      })
+    return () => {
+      current = false
+    }
+  }, [bookId, filename])
+
+  if (error) return <Failure error={error} />
+  if (!contact) return <CardSkeleton />
+
+  const book = books.find((item) => item.book_id === contact.book_id)
+  const sections = [
+    <Typed key="email" title={t('card.email')} values={contact.emails} kind="email" />,
+    <Typed key="phone" title={t('card.phone')} values={contact.phones} kind="phone" />,
+    <Addresses key="address" contact={contact} />,
+    <Websites key="web" contact={contact} />,
+    <Birthday key="bday" contact={contact} />,
+    <Note key="note" contact={contact} />,
+    <Labels key="labels" contact={contact} />,
+  ].filter(Boolean)
+
+  const hasSections = sections.some((section) => section !== null)
+
+  return (
+    <article className="pb-8 md:pl-2">
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-3 flex items-center gap-1.5 rounded-lg py-1 text-sm text-muted hover:text-text md:hidden"
+      >
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        {t('card.back')}
+      </button>
+
+      <header className="flex items-start gap-4">
+        <Avatar
+          name={contact.display_name}
+          initials={contact.initials}
+          photoUrl={contact.photo?.url}
+          size="md"
+          thumbnail={false}
+        />
+        <div className="min-w-0 flex-1">
+          <h2 className="flex items-start gap-2 font-display text-2xl leading-tight text-text [overflow-wrap:anywhere]">
+            {contact.display_name}
+            {contact.favourite && (
+              <Star
+                aria-label={t('list.favourites')}
+                className="mt-1.5 h-4 w-4 shrink-0 fill-current text-warn"
+              />
+            )}
+          </h2>
+          {contact.org && (
+            <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
+              {contact.org}
+            </p>
+          )}
+          {book && (
+            <p className="mt-2 text-xs text-muted2">
+              {t('card.inBook', { name: book.display_name })}
+            </p>
+          )}
+        </div>
+      </header>
+
+      <div className="mt-6 space-y-5">{sections}</div>
+
+      {!hasSections && contact.extra.length === 0 && (
+        <p className="mt-6 text-sm text-muted2">{t('card.nothingElse')}</p>
+      )}
+
+      <OtherFields fields={contact.extra} />
+    </article>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Sections
+// ---------------------------------------------------------------------------
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section>
+      <h3 className="mb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
+        {title}
+      </h3>
+      <div className="space-y-1.5 text-sm">{children}</div>
+    </section>
+  )
+}
+
+/** The kind of a value: a TYPE token the editor manages, translated, or a
+ *  grouped label the card carried, shown exactly as it was written. */
+function Kind({ value }: { value: TypedValue }) {
+  const { t } = useTranslation()
+  const text = value.type
+    ? t(`type.${value.type}`, { defaultValue: value.type.toLowerCase() })
+    : value.label
+  if (!text) return null
+  return (
+    <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[0.65rem] text-muted2">
+      {text}
+    </span>
+  )
+}
+
+function Line({ href, text }: { href: string | null; text: string }) {
+  return (
+    <div className="flex items-baseline gap-2">
+      {href ? (
+        <a
+          href={href}
+          // Nothing on a card is trusted enough to be given a handle on this
+          // window, and no referrer leaves with the click.
+          rel="noopener noreferrer nofollow"
+          className="text-accent [overflow-wrap:anywhere] hover:underline"
+        >
+          {text}
+        </a>
+      ) : (
+        <span className="text-text [overflow-wrap:anywhere]">{text}</span>
+      )}
+    </div>
+  )
+}
+
+function Typed({
+  title,
+  values,
+  kind,
+}: {
+  title: string
+  values: TypedValue[]
+  kind: 'email' | 'phone'
+}) {
+  if (values.length === 0) return null
+  const href = kind === 'email' ? mailtoHref : telHref
+  return (
+    <Section title={title}>
+      {values.map((value, index) => (
+        <div key={`${value.value}-${index}`} className="flex items-baseline gap-2">
+          <Line href={href(value.value)} text={value.value} />
+          <Kind value={value} />
+        </div>
+      ))}
+    </Section>
+  )
+}
+
+function Addresses({ contact }: { contact: Contact }) {
+  const { t } = useTranslation()
+  if (contact.addresses.length === 0) return null
+  return (
+    <Section title={t('card.address')}>
+      {contact.addresses.map((address, index) => {
+        const lines = addressLines(address)
+        if (lines.length === 0) return null
+        return (
+          <div key={index} className="flex items-baseline gap-2">
+            <address className="not-italic text-text">
+              {lines.map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </address>
+            <Kind value={{ value: '', type: address.type, label: address.label }} />
+          </div>
+        )
+      })}
+    </Section>
+  )
+}
+
+function Websites({ contact }: { contact: Contact }) {
+  const { t } = useTranslation()
+  if (contact.urls.length === 0) return null
+  return (
+    <Section title={t('card.website')}>
+      {contact.urls.map((url, index) => (
+        <Line key={`${url}-${index}`} href={webHref(url)} text={url} />
+      ))}
+    </Section>
+  )
+}
+
+function Birthday({ contact }: { contact: Contact }) {
+  const { t, i18n } = useTranslation()
+  const { text, parts } = contact.birthday
+  if (!text) return null
+
+  let shown = text
+  if (parts) {
+    // Built from the components, never from a Date: a birthday is a day in a
+    // calendar, not an instant, and parsing one as an instant moves it by a
+    // day for anyone west of Greenwich.
+    const formatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+      day: 'numeric',
+      month: 'long',
+      ...(parts.year ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    })
+    shown = formatter.format(
+      new Date(Date.UTC(parts.year ?? 2000, parts.month - 1, parts.day)),
+    )
+  }
+
+  return (
+    <Section title={t('card.birthday')}>
+      <span className="text-text">{shown}</span>
+    </Section>
+  )
+}
+
+function Note({ contact }: { contact: Contact }) {
+  const { t } = useTranslation()
+  if (!contact.note.trim()) return null
+  return (
+    <Section title={t('card.note')}>
+      <p className="whitespace-pre-wrap text-text [overflow-wrap:anywhere]">
+        {contact.note}
+      </p>
+    </Section>
+  )
+}
+
+function Labels({ contact }: { contact: Contact }) {
+  const { t } = useTranslation()
+  if (contact.categories.length === 0) return null
+  return (
+    <Section title={t('card.labels')}>
+      <div className="flex flex-wrap gap-1.5">
+        {contact.categories.map((label) => (
+          <span
+            key={label}
+            className="rounded-full border border-border bg-surface2 px-2.5 py-0.5 text-xs text-muted"
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+    </Section>
+  )
+}
+
+/** Everything the editor does not own.
+ *
+ * Collapsed, because it is reassurance rather than something to read: the
+ * point is that a person can check their phonetic name or their IMPP address
+ * is still on the card, not that they need it in front of them.
+ */
+function OtherFields({ fields }: { fields: ExtraField[] }) {
+  const { t } = useTranslation()
+  if (fields.length === 0) return null
+
+  return (
+    <details className="mt-6 border-t border-border pt-4">
+      <summary className="cursor-pointer text-sm text-muted hover:text-text">
+        {t('card.otherFields')} ({fields.length})
+      </summary>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        {fields.map((field, index) => (
+          <div key={`${field.property}-${index}`} className="contents">
+            <dt className="whitespace-nowrap pt-0.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
+              {/* The property name travels with the field, so the label can
+                  be translated. One the application has never heard of keeps
+                  its own name rather than being hidden behind a guess. */}
+              {t(`property.${field.property}`, {
+                defaultValue: field.label || field.property.toUpperCase(),
+              })}
+            </dt>
+            <dd className="text-text [overflow-wrap:anywhere]">
+              {field.value}
+              {field.truncated && (
+                <span className="ml-1 text-xs text-muted2">
+                  ({t('card.truncated')})
+                </span>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-3 text-xs leading-relaxed text-muted2">
+        {t('card.otherFieldsHint')}
+      </p>
+    </details>
+  )
+}
+
+function CardSkeleton() {
+  return (
+    <div className="md:pl-2" aria-busy="true">
+      <div className="flex items-center gap-4">
+        <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <div className="skeleton h-5 w-48 rounded" />
+          <div className="skeleton h-3 w-32 rounded" />
+        </div>
+      </div>
+      <div className="mt-8 space-y-5">
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="space-y-2">
+            <div className="skeleton h-2.5 w-20 rounded" />
+            <div className="skeleton h-3.5 w-56 rounded" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

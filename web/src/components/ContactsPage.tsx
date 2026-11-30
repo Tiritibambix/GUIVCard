@@ -3,8 +3,10 @@ import { Folder, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { SortOrder } from '@/api/types'
+import { useRoute } from '@/hooks/useRoute'
 import { useBooks } from '@/state/books'
 import { useContacts } from '@/state/contacts'
+import { ContactCard } from './ContactCard'
 import { ContactRow } from './ContactRow'
 import { SearchField } from './SearchField'
 import {
@@ -34,7 +36,6 @@ export function ContactsPage() {
   const query = useContacts((state) => state.query)
   const sort = useContacts((state) => state.sort)
   const view = useContacts((state) => state.view)
-  const selected = useContacts((state) => state.selected)
   const indexes = useContacts((state) => state.indexes)
   const loading = useContacts((state) => state.loading)
   const initialising = useContacts((state) => state.initialising)
@@ -43,7 +44,11 @@ export function ContactsPage() {
   const setQuery = useContacts((state) => state.setQuery)
   const setSort = useContacts((state) => state.setSort)
   const setView = useContacts((state) => state.setView)
-  const select = useContacts((state) => state.select)
+
+  // Which contact is open lives in the URL, so it survives a reload and can
+  // be sent to someone.
+  const { route, open, close } = useRoute()
+  const selected = route.filename ? { bookId: route.bookId, filename: route.filename } : null
 
   const visibleIds = useMemo(
     () => books.filter((book) => !hidden.includes(book.book_id)).map((b) => b.book_id),
@@ -86,7 +91,7 @@ export function ContactsPage() {
                   selected?.filename === row.filename
                 }
                 colour={colourFor(row.book_id)}
-                onSelect={() => select(row.book_id, row.filename)}
+                onSelect={() => open(row.book_id, row.filename)}
               />
             </li>
           ))}
@@ -205,12 +210,22 @@ export function ContactsPage() {
           {body()}
         </div>
 
-        {/* The card itself arrives with step 6; the frame it lands in is here
-            so the layout is settled before anything is drawn into it. */}
         <div
           className={`min-h-0 flex-1 overflow-y-auto ${selected ? '' : 'hidden md:block'}`}
         >
-          <NothingSelected />
+          {selected?.bookId && selected.filename ? (
+            <ContactCard
+              // Keyed by the contact, so moving to another one starts from a
+              // clean slate rather than showing the previous one's fields
+              // while the new card loads.
+              key={`${selected.bookId}/${selected.filename}`}
+              bookId={selected.bookId}
+              filename={selected.filename}
+              onBack={close}
+            />
+          ) : (
+            <NothingSelected />
+          )}
         </div>
       </div>
     </>
