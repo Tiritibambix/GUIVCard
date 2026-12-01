@@ -1,9 +1,11 @@
-import { Lock, Star } from 'lucide-react'
+import { useState } from 'react'
+import { Lock, Settings2, Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import type { Book } from '@/api/types'
 import { useBooks } from '@/state/books'
 import { useContacts } from '@/state/contacts'
+import { BookManager } from './BookManager'
 
 /** The address books, with a colour that doubles as the visibility control.
  *
@@ -11,7 +13,8 @@ import { useContacts } from '@/state/contacts'
  * null until then, and drawing that as "0" is how an interface tells someone
  * their address book is empty while it is still loading.
  */
-export function BookList() {
+export function BookList({ onChanged }: { onChanged: () => void }) {
+  const [managing, setManaging] = useState(false)
   const { t } = useTranslation()
   const books = useBooks((state) => state.books)
   const hidden = useBooks((state) => state.hidden)
@@ -25,9 +28,21 @@ export function BookList() {
 
   return (
     <nav aria-label={t('books.heading')} className="px-3 py-2">
-      <h2 className="mb-1 px-1 text-[0.65rem] font-semibold uppercase tracking-wider text-muted2">
-        {t('books.heading')}
-      </h2>
+      <div className="mb-1 flex items-center justify-between px-1">
+        <h2 className="text-[0.65rem] font-semibold uppercase tracking-wider text-muted2">
+          {t('books.heading')}
+        </h2>
+        <button
+          type="button"
+          onClick={() => setManaging((shown) => !shown)}
+          aria-expanded={managing}
+          aria-label={t('nav.manageAddressBooks')}
+          title={t('nav.manageAddressBooks')}
+          className="touch-target rounded p-0.5 text-muted2 hover:text-text"
+        >
+          <Settings2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
       <ul className="space-y-0.5">
         {books.map((book) => (
           <BookRow
@@ -42,6 +57,8 @@ export function BookList() {
           />
         ))}
       </ul>
+
+      {managing && <BookManager onChanged={onChanged} />}
     </nav>
   )
 }

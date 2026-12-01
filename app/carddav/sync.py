@@ -30,9 +30,17 @@ from . import urls
 from .client import qname
 from .discovery import PROPFIND_CTAGS, ADDRESSBOOK_TYPE
 from .client import iter_responses, ok_props, parse_multistatus
-from .report import report_addressbook_query
+from .report import (
+    report_addressbook_query,
+    report_multiget,
+    report_sync_collection,
+)
 
 logger = logging.getLogger('guivcard.sync')
+
+#: Hrefs per multiget. A five-thousand-card first sync must not build one
+#: enormous request body.
+MULTIGET_CHUNK = 100
 
 
 @dataclass
@@ -60,15 +68,28 @@ class BookCache:
     ctag: Optional[str] = None
     sync_token: Optional[str] = None
     supports_ctag: bool = True
+    #: None until probed. Never read as False on a server's silence:
+    #: that would cost a full re-read of every book on every refresh.
+    supports_sync: Optional[bool] = None
     cards: Dict[str, CardEntry] = field(default_factory=dict)
+    #: The last two versions of each card this process has seen, keyed by
+    #: (filename, etag). Knowing what both sides started from is the
+    #: difference between 'they changed something I did not touch' and
+    #: 'we disagree', which is the difference between a merge and a
+    #: question for the person.
+    prev: Dict[tuple, str] = field(default_factory=dict)
     #: None until the book has been read once, which is not the same as empty.
     loaded: bool = False
-    unreadable_count: int = 0
     last_checked: float = 0.0
     bytes_used: int = 0
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     # -- reading -----------------------------------------------------------
+
+    @property
+    def unreadable_count(self) -> int:
+        """Derived rather than counted at read time, so a delta keeps it right."""
+        return sum(1 for entry in self.cards.values() if entry.unreadable)
 
     def rows(self, kind: str = 'individual') -> List[dict]:
         return [entry.row for entry in self.cards.values()
@@ -88,36 +109,54 @@ class BookCache:
     def entry(self, filename: str) -> Optional[CardEntry]:
         return self.cards.get(filename)
 
+    def base_for(self, filename: str, etag: str) -> Optional[str]:
+        """The text of a version we have seen, or None if it is too old."""
+        entry = self.cards.get(filename)
+        if entry is not None and entry.etag == etag:
+            return entry.text
+        return self.prev.get((filename, etag))
+
+    def _remember(self, filename: str, entry: Optional[CardEntry]) -> None:
+        """Keep the version being replaced, bounded to two per card."""
+        if entry is None or not entry.etag:
+            return
+        self.prev[(filename, entry.etag)] = entry.text
+        mine = [key for key in self.prev if key[0] == filename]
+        for key in mine[:-2]:
+            del self.prev[key]
+
     # -- filling -----------------------------------------------------------
+
+    def _entry_for(self, filename: str, etag: str, text: str) -> CardEntry:
+        """One cached card, readable or not.
+
+        A card this application cannot read is still the user's data: it is
+        kept, counted and exported untouched, and only ever excluded from
+        editing. It must not vanish from the count and leave them wondering.
+        """
+        try:
+            contact = contact_from_text(text)
+            return CardEntry(etag=etag, text=text,
+                             row=slim_row(self.book_id, filename, etag, contact))
+        except ValueError as error:
+            logger.warning("Unreadable card %s: %s", filename, error)
+            return CardEntry(etag=etag, text=text, unreadable=True, row={
+                'id': '%s/%s' % (self.book_id, filename),
+                'book_id': self.book_id, 'filename': filename, 'etag': etag,
+                'kind': 'unreadable', 'display_name': filename,
+            })
 
     def _ingest(self, content: bytes) -> None:
         cards = {}
-        unreadable = 0
         total = 0
         for href, etag, text in iter_report_entries(content):
             filename = self._child_name(href)
             if filename is None:
                 continue
-            try:
-                contact = contact_from_text(text)
-                row = slim_row(self.book_id, filename, etag, contact)
-                entry = CardEntry(etag=etag, text=text, row=row)
-            except ValueError as error:
-                # Kept, counted and reported. A card this application cannot
-                # read is still the user's data: it is exported untouched and
-                # never offered for editing, but it must not vanish from the
-                # count and leave them wondering.
-                logger.warning("Unreadable card %s: %s", filename, error)
-                unreadable += 1
-                entry = CardEntry(etag=etag, text=text, unreadable=True, row={
-                    'id': '%s/%s' % (self.book_id, filename),
-                    'book_id': self.book_id, 'filename': filename, 'etag': etag,
-                    'kind': 'unreadable', 'display_name': filename,
-                })
+            entry = self._entry_for(filename, etag, text)
             cards[filename] = entry
             total += entry.size
         self.cards = cards
-        self.unreadable_count = unreadable
         self.bytes_used = total
         self.loaded = True
 
@@ -175,10 +214,92 @@ class BookCache:
                     self.last_checked = time.time()
                     return
 
+            if self.loaded and self.supports_sync is not False and self.sync_token:
+                if self._apply_delta(client):
+                    self.last_checked = time.time()
+                    return
+
             logger.info("Reading %s in full", self.path)
             self._ingest(report_addressbook_query(
                 client, urls.build_collection_url(self.path)))
+            self._seed_token(client)
             self.last_checked = time.time()
+
+
+    def _apply_delta(self, client) -> bool:
+        """Fetch only what changed. False means read the collection in full.
+
+        Belt and braces at the end: if the ctag moved but the delta reported
+        nothing, the delta is not believed. A half-working sync-collection
+        would otherwise leave the list quietly stale, which is the worst way
+        for this to fail, because nothing errors.
+        """
+        answer = report_sync_collection(
+            client, urls.build_collection_url(self.path), self.sync_token)
+        if answer is None:
+            self.sync_token = None
+            return False
+
+        changed, removed, token = answer
+        if not token:
+            return False
+
+        names = [name for name in (self._child_name(href) for href in changed) if name]
+        gone = [name for name in (self._child_name(href) for href in removed) if name]
+
+        if not names and not gone:
+            logger.info("%s moved but reported no changes; reading it in full.",
+                        self.path)
+            return False
+
+        if names:
+            base = urls.as_collection(self.path)
+            hrefs = [base + name for name in names]
+            for start in range(0, len(hrefs), MULTIGET_CHUNK):
+                self._merge(report_multiget(
+                    client, urls.build_collection_url(self.path),
+                    hrefs[start:start + MULTIGET_CHUNK]))
+
+        for name in gone:
+            entry = self.cards.pop(name, None)
+            if entry is not None:
+                self.bytes_used -= entry.size
+                self._remember(name, entry)
+
+        self.sync_token = token
+        logger.info("%s: %d changed, %d removed", self.path, len(names), len(gone))
+        return True
+
+    def _merge(self, content: bytes) -> None:
+        """Apply the cards of a multiget onto what is already cached."""
+        for href, etag, text in iter_report_entries(content):
+            filename = self._child_name(href)
+            if filename is None:
+                continue
+            previous = self.cards.get(filename)
+            if previous is not None:
+                self.bytes_used -= previous.size
+                self._remember(filename, previous)
+            entry = self._entry_for(filename, etag, text)
+            self.cards[filename] = entry
+            self.bytes_used += entry.size
+
+    def _seed_token(self, client) -> None:
+        """Ask for a token after a full read, so the next refresh can be a delta.
+
+        An empty token returns the whole collection as well, which is wasteful
+        here, but it is the only way to obtain one when PROPFIND did not report
+        it, and it happens once per cold book rather than once per request.
+        """
+        if self.supports_sync is False:
+            return
+        answer = report_sync_collection(
+            client, urls.build_collection_url(self.path), '')
+        if answer is None:
+            self.supports_sync = False
+            return
+        self.supports_sync = True
+        self.sync_token = answer[2] or None
 
     def _is_fresh(self) -> bool:
         return (self.loaded
@@ -230,6 +351,7 @@ class BookCache:
             previous = self.cards.get(filename)
             if previous is not None:
                 self.bytes_used -= previous.size
+                self._remember(filename, previous)
             entry = CardEntry(etag=etag, text=text, row=row)
             self.cards[filename] = entry
             self.bytes_used += entry.size

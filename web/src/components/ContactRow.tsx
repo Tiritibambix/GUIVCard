@@ -14,12 +14,16 @@ export function ContactRow({
   row,
   selected,
   colour,
+  canWrite,
   onSelect,
+  onToggleFavourite,
 }: {
   row: Row
   selected: boolean
   colour: string | null
+  canWrite: boolean
   onSelect: () => void
+  onToggleFavourite: () => void
 }) {
   const { t } = useTranslation()
   const reach = row.primary_email || row.primary_phone
@@ -66,17 +70,19 @@ export function ContactRow({
         </span>
       </button>
 
-      {/* The star is a placeholder until writes arrive: it reports the state
-          the card holds and is not yet something to click. */}
-      {row.favourite && (
-        <span
-          title={t('list.favourites')}
-          className="shrink-0 px-1 text-warn"
-          aria-label={t('list.favourites')}
-        >
-          <Star className="h-4 w-4 fill-current" />
-        </span>
-      )}
+      <button
+        type="button"
+        onClick={onToggleFavourite}
+        disabled={!canWrite}
+        aria-pressed={row.favourite}
+        aria-label={t('list.favourites')}
+        title={t('list.favourites')}
+        className={`touch-target shrink-0 rounded-md px-1 disabled:cursor-not-allowed ${
+          row.favourite ? 'text-warn' : 'text-transparent hover:text-muted2'
+        } ${!canWrite && !row.favourite ? 'invisible' : ''}`}
+      >
+        <Star className={`h-4 w-4 ${row.favourite ? 'fill-current' : ''}`} />
+      </button>
 
       {colour && (
         <span

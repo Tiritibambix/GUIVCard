@@ -8,8 +8,7 @@ label instead of being handed English assembled here.
 import logging
 from typing import List
 
-from .fields import _first
-from .values import flatten_value
+from .values import first_line as _first, flatten_value
 
 logger = logging.getLogger('guivcard.detail')
 

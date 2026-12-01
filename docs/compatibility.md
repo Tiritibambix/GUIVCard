@@ -7,72 +7,92 @@ Update it whenever something is verified, with the date and the versions used.
 
 ## CardDAV servers
 
-| Server          | Evidence                                                        | Limits |
-|-----------------|-----------------------------------------------------------------|--------|
-| Radicale        | The target server throughout development; the app is written against its behaviour. No automated end-to-end suite runs against it. | No claim about every version or configuration. |
-| Baïkal          | **Not verified.** Expected to work: the app speaks RFC 6352 and Baïkal is the other common choice. | Discovery for an installation under a path has not been tried. Baïkal can serve a stored 4.0 card as 3.0. |
-| Xandikos        | **Not verified.** | |
-| Nextcloud       | **Not verified.** | Group storage differs (`CATEGORIES` per contact rather than group cards), and GUIVCard does not handle groups at all yet. |
+| Server | Evidence | Limits |
+|---|---|---|
+| Radicale | **Verified.** `tests/integration/` runs the real application against a real Radicale on every CI run and gates the image. Checked on 2026-11-30 with Radicale 3.5.7 and Python 3.11. | Nothing is claimed about every version or configuration. |
+| Baïkal | **Not verified.** Expected to work: the application speaks RFC 6352, and Baïkal is the other common choice. | Discovery for an installation under a path has not been tried. Baïkal can serve a stored 4.0 card as 3.0. |
+| Xandikos | **Not verified.** | |
+| Nextcloud | **Not verified.** | Its groups are `CATEGORIES` per contact rather than group cards, so GUIVCard's group cards will not appear there as groups. Labels will. |
 
-The address book must already exist on the server; GUIVCard does not create
-collections. It authenticates with a CardDAV username and password only — no
-SSO, no delegated authentication.
+### What Radicale was observed to do
+
+These were uncertainties in the plan. They are now answered, against a real
+server:
+
+| Question | Answer |
+|---|---|
+| Does it report `current-user-principal` and `addressbook-home-set`? | Yes, from the first PROPFIND on the user root. |
+| Does it support `sync-collection`? | Yes. It reports it in `supported-report-set` and answers deltas. |
+| Does it honour `If-Match` on a PUT? | Yes. A stale ETag answers 412 and the stored card is untouched. |
+| Does it accept extended MKCOL? | Yes, with `resourcetype` and `displayname`. |
+| Does it store `calendar-color` on an *address book*? | **Yes.** This was expected to be calendar-only; it is not, and the colour round-trips. |
+| Does it accept PROPPATCH of `displayname`? | Yes, and the collection's path is unchanged, so a rename costs no client its sync state. |
+| What does it do with a card it cannot parse? | It **skips it entirely** — see "Known gaps". |
 
 ## Synced clients
 
 GUIVCard edits the contacts your other devices sync, so what those devices
 write matters as much as what the server stores.
 
-| Client                      | Evidence |
-|-----------------------------|----------|
-| DAVx⁵ on Android            | **Not verified on a device.** Cards in its style are covered by the vCard tests below. |
-| Apple Contacts / iOS        | **Not verified on a device.** The year-less birthday convention it uses (year 1604 with `X-APPLE-OMIT-YEAR`) is handled and covered by the vCard tests. |
-| Thunderbird                 | **Not verified.** |
-| Google Contacts             | **Not verified on a device.** It ignores a photo's EXIF orientation, which is why uploads are straightened before being stored. |
+| Client | Evidence |
+|---|---|
+| DAVx⁵ on Android | **Not verified on a device.** Cards in its style — `urn:uuid:` file names, grouped labels, `urn:uuid:` group members — are covered by the tests. |
+| Apple Contacts / iOS | **Not verified on a device.** Three of its conventions are handled and tested: year-less birthdays (`1604` with `X-APPLE-OMIT-YEAR`), grouped `X-ABLabel` properties, and `X-ADDRESSBOOKSERVER-KIND:group` membership. |
+| Thunderbird | **Not verified.** |
+| Google Contacts | **Not verified on a device.** It ignores a photo's EXIF orientation, which is why uploads are straightened before being stored. |
 
-## What the vCard tests do cover
+## What the tests cover
 
-`tests/test_vcard_roundtrip.py` runs on every push and gates the image build.
-It asserts, against a synthetic card carrying the kind of content Apple and
-DAVx⁵ write:
+Around 330 Python tests and a dozen in the browser bundle. The ones worth
+naming:
 
-- Properties the editor does not show survive a save: additional e-mails and
-  phone numbers, their `TYPE` parameters, `NICKNAME`, `TITLE`, `ROLE`, `IMPP`,
-  `CATEGORIES` and `X-*` extensions.
-- Structured values keep the components the editor does not expose: `N` keeps
-  its prefix, suffix and middle name; `ADR` keeps its post box, extended
-  address and region; `ORG` keeps its sub-units.
-- Clearing a field removes the property; editing one changes only the instance
-  the UI displayed.
-- Semicolons and commas in text values are escaped rather than breaking the
-  field structure.
-- Birthdays without a year round-trip in all three forms found in the wild.
-- An uploaded photo is re-encoded, straightened and bounded, and its metadata
-  is gone.
-
-These are unit-level checks against the parser and serializer. **They do not
-prove anything about a real server or a real phone.**
+- **Preservation.** A save applies the editor's fields onto the card the
+  server returned, so `NICKNAME`, `TITLE`, `ROLE`, `IMPP`, `X-*`, unmanaged
+  `TYPE` tokens, `N`/`ADR`/`ORG` sub-components and group membership all
+  survive. The integration suite proves this against Radicale's own disk.
+- **Absence is not emptiness.** A field the interface does not mention is left
+  exactly as the card held it; an empty value removes the property. Both halves
+  are asserted, because getting them backwards deletes data silently.
+- **Conditional writes.** No unconditional write exists. A missing `If-Match`
+  is refused with 428, a lost race answers 409 with the server's version and
+  the edit intact, and a vanished card answers 410.
+- **Apple grouped labels** are read as the kind of the line they belong to, and
+  kept in step when that kind is changed.
+- **Photos** are decoded, straightened, stripped of EXIF and bounded on the
+  server, whatever the browser sent. Proven by reading the bytes back off
+  Radicale's disk and looking for the camera's name.
+- **A linked photo** (`PHOTO;VALUE=uri`) is reported and never fetched, by
+  either side.
+- **Group cards** keep their own spelling — Apple stays Apple, RFC stays RFC —
+  and a member this address book cannot resolve is counted, never dropped.
+- **URLs on a card** are linked only for `http(s)`, `mailto:` and `tel:`.
+  `javascript:` is shown as text.
+- **Sorting** folds accents, so Élodie files under E.
 
 ## Known gaps
 
-- **One address book per user.** The collection is fixed by `CARDDAV_URL`;
-  there is no discovery and no way to switch or move a contact between books.
-- **No groups.** Group cards are not read or written. `CATEGORIES` is shown in
-  the detail view, but read-only: a contact's existing group membership is
-  preserved on save and now visible, yet there is no way to change it here.
-- **One language.** English only.
-- **No photo cropping.** An uploaded photo is scaled to fit, never cropped.
-- **The detail view is read-only beyond the editor's fields.** Everything a
-  card holds is shown, but only what the editor has an input for can be
-  changed. The rest is preserved, not editable.
-- **No focus trap in dialogs.** Focus is moved into a dialog when it opens and
-  given back when it closes, but `Tab` can still reach the page behind it.
+- **Radicale skips a card it cannot parse**, which means GUIVCard never sees
+  it. The "could not be read" count therefore reports only cards the *server*
+  served and *this application* could not read, not everything that is wrong in
+  the collection. Nothing is lost — the card stays on disk — but nothing points
+  at it either.
+- **No offline mode.** Closing the tab loses nothing, because nothing is held
+  locally, but there is no queue for a change made with no connection.
+- **No sharing.** Radicale's rights live in its configuration file, so there is
+  no per-book sharing to offer.
+- **Groups are not shown as a filter yet.** They are read, created and edited;
+  the contact list does not yet filter by one.
+- **The merge is field-level, not value-level.** Keeping "yours" for a list of
+  phone numbers keeps your whole list, not a union of both.
 - **Import skips rather than merges.** A card whose UID is already present is
-  left alone; there is no conflict resolution for a bulk import.
+  left alone: overwriting somebody's contact with a stale copy out of a file is
+  worse than doing nothing, and a bulk operation has no sensible place to ask.
+- **Accessibility has not been audited** with a screen reader or an automated
+  checker. Dialogs do trap focus and return it, which the page this replaced
+  did not.
 
 ## Browsers
 
-Developed against current Chrome and Firefox. The app uses no framework and no
-CDN; it does rely on `<template>`, `replaceChildren`, `closest` and optional
-JSON parsing of data attributes, so a browser older than roughly 2021 will not
-work. **Not verified on Safari.**
+Developed against current Chrome and Firefox. The interface is a React bundle
+targeting ES2022, so anything from roughly 2022 onwards. **Not verified on
+Safari.**

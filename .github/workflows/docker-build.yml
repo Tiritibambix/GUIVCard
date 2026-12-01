@@ -79,13 +79,19 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install -r app/requirements.txt pytest requests-mock
+        run: pip install -r app/requirements.txt pytest requests-mock radicale
 
       - name: Check that the app imports
         run: python -c "import app.app"
 
       - name: Tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests -q --ignore=tests/integration
+
+      # Against a real Radicale, started from this same environment. It
+      # gates the image: a contacts application whose end-to-end suite is
+      # advisory will regress.
+      - name: Tests against a real Radicale
+        run: python -m pytest tests/integration -q
 
   interface:
     permissions:

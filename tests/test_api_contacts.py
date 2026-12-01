@@ -26,6 +26,11 @@ CONTACTS_BOOK = discovery.book_id_for('/alice/contacts/')
 #: kind of thing a server quietly refuses.
 CRLF = '\r\n'
 
+NO_SYNC = (
+    b'<?xml version="1.0" encoding="utf-8"?>'
+    b'<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>'
+)
+
 
 def jpeg_bytes(width=600, height=400, colour=(10, 120, 200)) -> bytes:
     buffer = io.BytesIO()
@@ -104,9 +109,20 @@ def dav_with(*cards, ctag='"book-1"'):
             return ctag_body
         return BOOKS
 
+    def answer_report(request, context):
+        body = (request.body or b'')
+        if isinstance(body, bytes):
+            body = body.decode('utf-8')
+        if 'sync-collection' in body:
+            # These tests are about the ctag ladder; the delta has its own.
+            context.status_code = 403
+            return NO_SYNC
+        context.status_code = 207
+        return content
+
     mocker = requests_mock.Mocker()
     mocker.register_uri('PROPFIND', requests_mock.ANY, content=propfind)
-    mocker.register_uri('REPORT', requests_mock.ANY, status_code=207, content=content)
+    mocker.register_uri('REPORT', requests_mock.ANY, content=answer_report)
     return mocker
 
 

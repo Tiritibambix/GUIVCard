@@ -118,6 +118,19 @@ def contact_data_from_json(payload: Dict) -> Dict:
         else:
             raise ValueError("The address must be an object.")
 
+    if 'categories' in payload:
+        values = payload['categories']
+        if values is None:
+            data['CATEGORIES'] = []
+        elif isinstance(values, list):
+            if len(values) > MAX_VALUES:
+                raise ValueError("That is more labels than GUIVCard will write.")
+            data['CATEGORIES'] = [_text({'v': value}, 'v', 'A label')
+                                  for value in values
+                                  if isinstance(value, str) and value.strip()]
+        else:
+            raise ValueError("Labels must be a list.")
+
     if payload.get('remove_photo') is True:
         data['REMOVE_PHOTO'] = True
 

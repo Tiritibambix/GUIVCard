@@ -21,16 +21,21 @@
     "manageAddressBooks": "Gérer les carnets d'adresses"
   },
   "books": {
+    "add": "Nouveau carnet d'adresses",
+    "name": "Nom",
+    "colour": "Couleur",
+    "rename": "Renommer",
+    "delete": "Supprimer ce carnet",
+    "deleteTitle": "Supprimer « {{name}} » ?",
+    "deleteBody": "Le carnet et tous les contacts qu'il contient sont retirés du serveur. C'est irréversible.",
+    "colourLocal": "Ce serveur ne stocke pas de couleur ; celle-ci n'est retenue que dans ce navigateur.",
+    "setDefault": "Les nouveaux contacts vont ici",
     "heading": "Carnets d'adresses",
-    "all": "Tous les contacts",
+    "all": "Les nouveaux contacts vont ici",
     "readOnly": "Lecture seule",
     "readOnlyHint": "Ce carnet d'adresses ne peut pas être modifié d'ici.",
-    "unknownAccess": "Droits d'écriture inconnus",
-    "unknownAccessHint": "Le serveur n'a pas indiqué si ce carnet peut être modifié. L'édition est proposée ; le serveur la refusera s'il ne peut pas.",
     "show": "Afficher {{name}}",
-    "hide": "Masquer {{name}}",
-    "count_one": "{{count}} contact",
-    "count_other": "{{count}} contacts"
+    "hide": "Masquer {{name}}"
   },
   "list": {
     "search": "Rechercher un contact…",
@@ -176,5 +181,66 @@
     "cropFailed": "Cette image n'a pas pu être recadrée.",
     "notSaved": "Le contact a été enregistré, mais pas la photo.",
     "linked": "Cette carte pointe vers une photo stockée ailleurs. GUIVCard ne va pas la chercher."
+  },
+  "merge": {
+    "title": "Ce contact a changé pendant votre modification",
+    "intro": "Vous et quelque chose d'autre avez modifié le même champ. Choisissez la version à garder ; tout le reste est déjà réglé.",
+    "introNoBase": "GUIVCard n'a plus la version dont vous êtes parti, il ne peut donc pas dire qui a changé quoi. Choisissez la version à garder pour chaque champ.",
+    "keepMine": "La vôtre",
+    "keepTheirs": "Sur le serveur",
+    "save": "Enregistrer cette version",
+    "empty": "vide",
+    "alsoChanged_one": "{{count}} autre champ a changé sur le serveur et a été conservé",
+    "alsoChanged_other": "{{count}} autres champs ont changé sur le serveur et ont été conservés",
+    "field": {
+      "display_name": "Nom",
+      "name.given": "Prénom",
+      "name.family": "Nom de famille",
+      "org": "Organisation",
+      "emails": "Adresses e-mail",
+      "phones": "Numéros de téléphone",
+      "address": "Adresse",
+      "url": "Site web",
+      "birthday": "Anniversaire",
+      "note": "Notes"
+    }
+  },
+  "labels": {
+    "title": "Étiquettes",
+    "add": "Ajouter une étiquette",
+    "remove": "Retirer {{name}}",
+    "placeholder": "Saisissez une étiquette et appuyez sur Entrée"
+  },
+  "move": {
+    "title": "Déplacer vers un autre carnet",
+    "action": "Déplacer",
+    "copied": "Copié, mais l'original a changé et a été conservé. Supprimez-le vous-même après avoir vérifié."
+  },
+  "transfer": {
+    "export": "Exporter",
+    "import": "Importer",
+    "exportHint": "Tous les contacts de ce carnet, en un fichier .vcf.",
+    "importTitle": "Importer des contacts",
+    "choose": "Choisir un fichier .vcf",
+    "willAdd_one": "{{count}} contact sera ajouté.",
+    "willAdd_other": "{{count}} contacts seront ajoutés.",
+    "alreadyHere_one": "{{count}} est déjà là et sera laissé tel quel.",
+    "alreadyHere_other": "{{count}} sont déjà là et seront laissés tels quels.",
+    "unreadable_one": "{{count}} n'a pas pu être lu.",
+    "unreadable_other": "{{count}} n'ont pas pu être lus.",
+    "confirm": "Les importer",
+    "done_one": "{{count}} contact ajouté.",
+    "done_other": "{{count}} contacts ajoutés.",
+    "skipHint": "Un contact déjà présent n'est jamais écrasé depuis un fichier."
+  },
+  "groups": {
+    "title": "Groupes",
+    "add": "Nouveau groupe",
+    "name": "Nom du groupe",
+    "members_one": "{{count}} membre",
+    "members_other": "{{count}} membres",
+    "unresolved_one": "{{count}} membre n'est pas dans ce carnet.",
+    "unresolved_other": "{{count}} membres ne sont pas dans ce carnet.",
+    "member": "Dans ce groupe"
   }
 }

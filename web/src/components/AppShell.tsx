@@ -12,7 +12,13 @@ import { LanguagePicker } from './LanguagePicker'
  * books are reached from the list's own header there, so a phone shows one
  * thing at a time.
  */
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({
+  children,
+  onBooksChanged,
+}: {
+  children: ReactNode
+  onBooksChanged: () => void
+}) {
   const { t } = useTranslation()
   const username = useSession((state) => state.username)
   const signOut = useSession((state) => state.signOut)
@@ -53,7 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Users aria-hidden="true" className="h-4 w-4 text-accent" />
             {t('nav.contacts')}
           </div>
-          <BookList />
+          <BookList onChanged={onBooksChanged} />
         </aside>
 
         <main

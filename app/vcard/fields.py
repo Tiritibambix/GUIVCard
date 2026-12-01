@@ -26,14 +26,10 @@ from typing import Dict, List, Tuple
 import vobject
 
 from .birthday import APPLE_OMIT_YEAR
+from .groups import apply_categories, apply_members
 from .labels import sync_label
 from .photo import normalize_photo
-
-
-def _first(vobj, name: str):
-    """The first instance of a property, or None."""
-    lines = vobj.contents.get(name)
-    return lines[0] if lines else None
+from .values import first_line as _first
 
 
 def _set_text(vobj, name: str, value: str) -> None:
@@ -200,6 +196,12 @@ def apply_contact_fields(vobj, data: Dict) -> None:
             adr_line.value.country = adr.get('country', '')
         elif adr_line is not None:
             vobj.remove(adr_line)
+
+    if 'CATEGORIES' in data:
+        apply_categories(vobj, data['CATEGORIES'] or [])
+
+    if 'MEMBERS' in data:
+        apply_members(vobj, data['MEMBERS'] or [])
 
     # PHOTO is replaced only when a new file was uploaded, so an existing photo
     # is never re-encoded or dropped by an edit that did not concern it.

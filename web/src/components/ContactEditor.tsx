@@ -3,10 +3,12 @@ import { createPortal } from 'react-dom'
 import { Plus, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import { ApiError, api } from '@/api/client'
+import { ApiError, api, conflictOf, type Conflict } from '@/api/client'
 import type { Contact, ContactDraft, TypedValue } from '@/api/types'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useBooks } from '@/state/books'
+import { LabelChips } from './LabelChips'
+import { MergeSheet } from './MergeSheet'
 import { PhotoPicker } from './PhotoPicker'
 
 /** Creating and changing a contact.
@@ -95,6 +97,7 @@ export function ContactEditor({
   const [url, setUrl] = useState(contact?.urls[0] ?? '')
   const [birthday, setBirthday] = useState(contact?.birthday.text ?? '')
   const [note, setNote] = useState(contact?.note ?? '')
+  const [labels, setLabels] = useState<string[]>(contact?.categories ?? [])
 
   const [nameError, setNameError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,6 +109,8 @@ export function ContactEditor({
   const [photo, setPhoto] = useState<Blob | null>(null)
   const [dropPhoto, setDropPhoto] = useState(false)
   const [photoFailed, setPhotoFailed] = useState(false)
+  /** A race that turned out to be a real disagreement. */
+  const [merge, setMerge] = useState<Conflict | null>(null)
 
   function draft(): ContactDraft {
     const body: ContactDraft = {}
@@ -124,6 +129,7 @@ export function ContactEditor({
       body.url = url.trim()
       body.birthday = birthday.trim()
       body.note = note
+      body.categories = labels
       return body
     }
 
@@ -147,6 +153,9 @@ export function ContactEditor({
     if (url.trim() !== (contact.urls[0] ?? '')) body.url = url.trim()
     if (birthday.trim() !== contact.birthday.text) body.birthday = birthday.trim()
     if (note !== contact.note) body.note = note
+    if (labels.join('\u001f') !== contact.categories.join('\u001f')) {
+      body.categories = labels
+    }
     return body
   }
 
@@ -191,13 +200,64 @@ export function ContactEditor({
       onSaved(saved, bookOf)
     } catch (caught) {
       const problem = caught instanceof ApiError ? caught : null
-      if (problem && (problem.code === 'conflict' || problem.code === 'deleted_elsewhere')) {
-        // Not shown here: the card behind this form says what happened and
-        // offers the way out, and this form keeps what was typed.
+      if (problem?.code === 'deleted_elsewhere') {
         onConflict(problem)
         return
       }
+      const clash = problem ? conflictOf(problem) : null
+      if (clash) {
+        await settle(clash, body)
+        return
+      }
       setFailure(problem)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Settle a race, without a dialog when there is nothing to decide.
+   *
+   * The server says which fields are actually in contention. When none are,
+   * the same change is simply applied to the version the server now holds —
+   * which is what the person asked for, and asking them to confirm it would
+   * train them to click through the dialog that one day matters.
+   */
+  async function settle(clash: Conflict, body: ContactDraft, keepTheirs?: string[]) {
+    if (!editing) {
+      onConflict(new ApiError('conflict', 'A new contact collided.'))
+      return
+    }
+    if (!clash.auto && keepTheirs === undefined) {
+      setMerge(clash)
+      return
+    }
+
+    // Keeping their version of a field means not mentioning it: the server
+    // leaves alone anything the payload does not carry.
+    const resolved: ContactDraft = { ...body }
+    for (const path of keepTheirs ?? []) {
+      const key = path.startsWith('name.') ? 'name' : path
+      delete (resolved as Record<string, unknown>)[key]
+    }
+
+    if (Object.keys(resolved).length === 0) {
+      // Nothing of theirs is being replaced, so there is nothing to write.
+      onSaved(clash.current!, contact.book_id)
+      return
+    }
+
+    setBusy(true)
+    try {
+      const saved = await api.updateContact(
+        contact.book_id, contact.filename, resolved, clash.current_etag)
+      setMerge(null)
+      onSaved(saved, contact.book_id)
+    } catch (caught) {
+      const problem = caught instanceof ApiError ? caught : null
+      const again = problem ? conflictOf(problem) : null
+      // It moved again while we were settling. Once more, as a question.
+      if (again) setMerge(again)
+      else setFailure(problem)
     } finally {
       setBusy(false)
     }
@@ -360,6 +420,8 @@ export function ContactEditor({
             />
           </Field>
 
+          <LabelChips values={labels} onChange={setLabels} />
+
           {message && (
             <p role="alert" className="mt-3 text-sm text-danger">
               {message}
@@ -389,6 +451,15 @@ export function ContactEditor({
           </div>
         </form>
       </div>
+
+      {merge && (
+        <MergeSheet
+          conflict={merge}
+          busy={busy}
+          onResolve={(keepTheirs) => void settle(merge, draft(), keepTheirs)}
+          onCancel={() => setMerge(null)}
+        />
+      )}
     </div>,
     document.body,
   )

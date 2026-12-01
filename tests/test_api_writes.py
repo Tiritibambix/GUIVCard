@@ -12,7 +12,7 @@ import requests_mock
 from app.carddav import discovery
 from app.carddav.sync import CACHE
 from app.sessions import SESSIONS
-from tests.test_api_contacts import CRLF, card, dav_with, report
+from tests.test_api_contacts import CRLF, NO_SYNC, card, dav_with, report
 from tests.test_api_session import BOOKS, PRINCIPAL_ROOT, authenticated
 from tests.test_discovery import ADDRESSBOOK, multistatus, response
 
@@ -66,10 +66,19 @@ def dav(ctag='"book-2"', books=None, **handlers):
             return ctag_body
         return books if books is not None else BOOKS
 
+    def answer_report(request, context):
+        body = (request.body or b'')
+        if isinstance(body, bytes):
+            body = body.decode('utf-8')
+        if 'sync-collection' in body:
+            context.status_code = 403
+            return NO_SYNC
+        context.status_code = 207
+        return report(('c1.vcf', '"e1"', EXISTING))
+
     mocker = requests_mock.Mocker()
     mocker.register_uri('PROPFIND', requests_mock.ANY, content=propfind)
-    mocker.register_uri('REPORT', requests_mock.ANY, status_code=207,
-                        content=report(('c1.vcf', '"e1"', EXISTING)))
+    mocker.register_uri('REPORT', requests_mock.ANY, content=answer_report)
     for method, spec in handlers.items():
         mocker.register_uri(method.upper(), requests_mock.ANY, **spec)
     return mocker
@@ -185,6 +194,44 @@ def test_a_stale_etag_is_caught_before_the_write_is_attempted(client):
     # What the person typed comes back with it, so the interface can offer it
     # rather than let the edit evaporate.
     assert body['submitted'] == {'note': 'mine'}
+
+
+def test_a_conflict_diff_compares_three_versions_not_two(client):
+    """The base must be the version the caller tried, not the server's now.
+
+    Looking it up by the server's current ETag makes the diff compare that
+    card with itself: everything reads as "nothing in contention", the
+    interface retries without asking, and the other side's change is gone.
+    """
+    token = signed_in(client)
+    # The server changed 'org'; the person changed 'note'. Neither touched
+    # what the other did, so this is settleable — but only a real three-way
+    # diff can say so, and it must still report both fields.
+    theirs = EXISTING.replace('ORG:Analytical Engines', 'ORG:Byron & Co')
+    with dav(get={'status_code': 200, 'text': theirs,
+                  'headers': {'ETag': '"e9"'}}):
+        answer = patch(client, token, {'note': 'mine'})
+
+    body = answer.get_json()
+    assert answer.status_code == 409
+    assert body['base_available'] is True
+    paths = {field['path']: field for field in body['fields']}
+    assert set(paths) == {'note', 'org'}
+    assert paths['org']['base'] == 'Analytical Engines'
+    assert paths['org']['theirs'] == 'Byron & Co'
+    assert body['auto'] is True
+
+
+def test_a_real_disagreement_is_never_reported_as_settleable(client):
+    token = signed_in(client)
+    theirs = EXISTING.replace('ORG:Analytical Engines', 'ORG:Byron & Co')
+    with dav(get={'status_code': 200, 'text': theirs,
+                  'headers': {'ETag': '"e9"'}}):
+        answer = patch(client, token, {'org': 'Lovelace Ltd'})
+
+    body = answer.get_json()
+    assert body['auto'] is False
+    assert body['fields'][0]['kind'] == 'clash'
 
 
 def test_a_412_from_the_server_is_answered_the_same_way(client):

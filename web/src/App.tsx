@@ -35,7 +35,7 @@ export default function App() {
   if (status === 'signed-out') return <SignIn />
 
   return (
-    <AppShell>
+    <AppShell onBooksChanged={() => void loadBooks()}>
       <ContactsPage />
     </AppShell>
   )

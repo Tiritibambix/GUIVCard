@@ -6,7 +6,9 @@ The addressbook-query body is the one GUIVCard has always sent, unchanged.
 import logging
 from xml.sax.saxutils import escape
 
-from .client import DavError, parse_multistatus
+from xml.etree import ElementTree
+
+from .client import DavError, iter_responses, parse_multistatus, qname
 
 logger = logging.getLogger('guivcard.report')
 
@@ -84,3 +86,56 @@ def report_multiget(client, collection_url: str, hrefs) -> bytes:
     response = client.report(collection_url, multiget_body(hrefs), depth='1')
     parse_multistatus(response)  # raises DavError on anything but a 207
     return response.content
+
+
+def parse_sync_collection(content: bytes):
+    """(changed hrefs, removed hrefs, new token) from a sync-collection answer.
+
+    A response carrying an ETag is a card that was created or changed; a bare
+    response with a 404 status is one that was removed. The token at the end
+    is what the next delta asks from.
+    """
+    try:
+        root = ElementTree.fromstring(content)
+    except ElementTree.ParseError as error:
+        raise DavError("The server's sync answer could not be parsed.") from error
+
+    changed, removed = [], []
+    for href, element in iter_responses(root):
+        status = element.findtext(qname('D', 'status'), '')
+        if '404' in status:
+            removed.append(href)
+            continue
+        changed.append(href)
+
+    token = (root.findtext(qname('D', 'sync-token'), '') or '').strip()
+    return changed, removed, token
+
+
+def is_invalid_token(response) -> bool:
+    """Whether the server rejected the token we offered.
+
+    Normal rather than exceptional: Radicale prunes old tokens, so this is
+    logged at INFO and answered with a full read.
+    """
+    if response.status_code not in (403, 409):
+        return False
+    return b'valid-sync-token' in (response.content or b'')
+
+
+def report_sync_collection(client, collection_url: str, token: str):
+    """Ask for what changed. Returns (changed, removed, token) or None.
+
+    None means the server would not or could not answer a delta, and the
+    caller reads the collection in full instead.
+    """
+    response = client.report(collection_url, sync_collection_body(token), depth='1')
+    if response.status_code != 207:
+        if is_invalid_token(response):
+            logger.info("The sync token was refused; reading %s in full.",
+                        collection_url)
+        else:
+            logger.info("sync-collection answered %s; reading %s in full.",
+                        response.status_code, collection_url)
+        return None
+    return parse_sync_collection(response.content)

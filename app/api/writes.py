@@ -27,6 +27,7 @@ from ..carddav.client import DavError
 from ..carddav.sync import CACHE
 from ..carddav.urls import safe_filename
 from ..vcard.build import build_new_vcard, serialize_updated_vcard
+from ..vcard.merge import diff
 from ..vcard.payload import contact_data_from_json
 from . import current_client, error, require_session, resolve_book
 from .contacts import contact_json
@@ -53,8 +54,14 @@ def _if_match() -> str:
     return (request.headers.get('If-Match') or '').strip()
 
 
-def _conflict(client, book, filename, submitted=None, hint=None):
-    """Answer a failed condition with what the server actually holds now."""
+def _conflict(client, book, filename, submitted=None, hint=None, etag=''):
+    """Answer a failed condition with what the server actually holds now.
+
+    Not just a refusal: the answer carries the server's version, what the
+    person was trying to save, and a field-by-field account of who moved what.
+    Most races are not disagreements at all, and the interface settles those
+    without ever showing a dialog.
+    """
     current = items.get_card(client, book.path, filename)
     cache = CACHE.for_book(g.username, book)
 
@@ -70,19 +77,27 @@ def _conflict(client, book, filename, submitted=None, hint=None):
             body['submitted'] = submitted
         return jsonify(body), 410
 
-    text, etag = current
-    row = cache.store(filename, etag, text)
+    # Not `etag`: that parameter is the version the caller *tried*, and it is
+    # what the three-way diff looks the base up by. Overwriting it here made
+    # the diff compare the server's card with itself, so a real disagreement
+    # read as "nothing in contention" and the interface would have retried
+    # straight over the other side's change.
+    text, live_etag = current
+    row = cache.store(filename, live_etag, text)
     entry = cache.entry(filename)
     body = {
         'error': 'conflict',
         'message': 'This contact changed on the server while you were editing it.',
         'current': contact_json(book.book_id, filename, entry) if entry else None,
-        'current_etag': etag,
+        'current_etag': live_etag,
     }
     if row is None:
         body['current'] = None
     if submitted is not None:
         body['submitted'] = submitted
+        # The version they started from, if this process still has it.
+        base = cache.base_for(filename, etag) if etag else None
+        body.update(diff(base, submitted, text))
     if hint:
         body['action_hint'] = hint
     return jsonify(body), 409
@@ -121,7 +136,7 @@ def _apply_and_write(book, filename: str, etag: str, data: dict, submitted):
     if live_etag and live_etag != etag:
         # Checked before the write rather than after: there is no point
         # sending a PUT the server is certain to refuse.
-        return _conflict(client, book, filename, submitted=submitted)
+        return _conflict(client, book, filename, submitted=submitted, etag=etag)
 
     try:
         vobj = vobject.readOne(text)
@@ -136,7 +151,7 @@ def _apply_and_write(book, filename: str, etag: str, data: dict, submitted):
         client, book.path, filename, updated, etag)
 
     if status == 412:
-        return _conflict(client, book, filename, submitted=submitted)
+        return _conflict(client, book, filename, submitted=submitted, etag=etag)
     if status == 404:
         cache.forget(filename)
         return jsonify({'error': 'deleted_elsewhere',

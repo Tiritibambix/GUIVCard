@@ -20,76 +20,139 @@
 
 ## What is GUIVCard?
 
-A clean, dark-themed web interface for managing contacts stored on a [Radicale](https://radicale.org) CardDAV server.
+A web interface for the contacts on your own [Radicale](https://radicale.org)
+CardDAV server. Two panes, every address book the account has, and an editor
+that keeps what it cannot show.
 
-- **No database** — contacts live in Radicale, not in this app
-- **No separate user accounts** — authentication is delegated entirely to Radicale
-- **Multi-user ready** — each user accesses only their own address book
-- **Self-hosted** — Docker image available for amd64 and arm64
+- **No database** — the contacts live in Radicale, not here
+- **No user accounts of its own** — Radicale decides who you are
+- **Multi-user and multi-book** — each account reaches only its own, and all of them
+- **Nothing is lost** — a save keeps every property this interface never displays
+- **Self-hosted** — a Docker image for amd64 and arm64
 
 ---
 
 ## Features
 
 ### Authentication
-- Login with your Radicale credentials (username + password)
-- Authentication verified via `PROPFIND` against your CardDAV collection — no separate user store
-- Multi-user: each user accesses only their own address book, isolated by URL (`{username}` placeholder)
-- **Your password never reaches your browser.** It stays in the app's memory for the session; the browser holds only an opaque, `HttpOnly`, `SameSite=Strict` session cookie
-- Sessions end after 12 hours idle, 7 days at most, on sign-out, or when the container restarts
-- CSRF protection on all state-changing requests, with a fresh token on each sign-in
+- Sign in with your Radicale credentials. There is no user store here: the
+  same request that proves them good also discovers your address books.
+- HTTP Basic or a bearer token, probed from the server's own
+  `WWW-Authenticate` on a 401 unless you pin it with `CARDDAV_AUTH`.
+- **Your password never reaches your browser.** It stays in this process for
+  the session; the browser holds an opaque, `HttpOnly`, `SameSite=Strict`
+  cookie and nothing else.
+- Sessions end after 12 hours idle, 7 days at most, on sign-out, or when the
+  container restarts.
+- A write has to clear three bars: a token in `X-CSRF-Token`, a JSON content
+  type a cross-site form cannot produce, and a same-origin `Sec-Fetch-Site`.
 
-### Contact management
-- **Create** contacts with first name, last name (optional), organization, website, birthday, address, notes, and photo
-- **Several emails and phone numbers** per contact, each with a type (home, work, mobile, fax…)
-- **Open a contact** to see the whole card in a dialog that slides down from the top: every email and phone with its type, the full postal address, website, birthday and notes
-- **Including what the editor cannot change.** Under *Other fields on this card*: `NICKNAME`, `TITLE`, `ROLE`, `IMPP`, `CATEGORIES`, custom `X-*` extensions, the components of `N` and `ORG` the form does not show. They are read-only there — but that is the point: the app keeps them, and now you can see that it does
-- **Edit** contacts in a modal — existing photo preserved unless a new one is uploaded or explicitly removed
-- **Delete** contacts with a confirmation dialog
-- **Import and export** `.vcf` files. Export writes the cards exactly as the server stored them; import skips a card whose UID is already present rather than overwriting it
-- **Nothing you can't see is lost.** Saving a contact keeps every property the editor doesn't show — `NICKNAME`, `TITLE`, `ROLE`, `IMPP`, `CATEGORIES`, custom `X-*` fields — and every `TYPE` parameter it doesn't manage, such as `PREF` and `INTERNET`. Structured values keep their hidden components too: `N` its prefix and middle name, `ADR` its post box and region, `ORG` its sub-units
-- **No silent overwrites.** Every write carries `If-Match`, so a contact changed on your phone since the page loaded is reported as a conflict instead of being overwritten
-- **Birthdays without a year** work in all three forms found in the wild: vCard's `--MMDD`, Apple's year 1604 with `X-APPLE-OMIT-YEAR`, and iOS cards that use 1604 without the marker. A card keeps the form it arrived in
-- vCard 3.0, serialized with `vobject` for RFC-compliant escaping
+### Address books
+- **Every address book the account has**, discovered from the principal. Show
+  and hide them, give each a colour, pick which one new contacts go into.
+- Create, rename and delete them. A rename is a property change, not a move,
+  so no client syncing that book loses its place.
+- A colour your server will not store is kept in your browser instead, and the
+  interface says which it is rather than offering a picker that does nothing.
+- A book the server reports as read-only is marked; one it says nothing about
+  stays editable, because refusing on a guess would lock you out of your own
+  contacts.
+
+### Contacts
+- Create, edit and delete, with several e-mail addresses and phone numbers,
+  each with a kind, plus organisation, address, website, birthday and notes.
+- **Only what changed is sent.** Editing a note does not touch a phone number,
+  and a field the form never mentions is left exactly as the card held it.
+- **Nothing you cannot see is lost.** A save keeps every property the editor
+  does not show — `NICKNAME`, `TITLE`, `ROLE`, `IMPP`, custom `X-*` — every
+  `TYPE` parameter it does not manage such as `PREF` and `INTERNET`, and the
+  hidden components of `N`, `ADR` and `ORG`. They are listed under *Other
+  fields on this card*, so you can see that they are still there.
+- **Apple's grouped labels** are read as the kind they are, so a contact from
+  an iPhone does not arrive with every number unlabelled.
+- **Birthdays without a year** work in all three forms found in the wild, and
+  a card keeps the one it arrived in.
+- Each contact has its own URL, so it can be reloaded, bookmarked and sent to
+  a colleague.
+
+### Groups and labels
+- **Labels** are the vCard `CATEGORIES` property, editable as chips. Every
+  CardDAV client understands them.
+- **Group cards** are read and written in both spellings — RFC 6350's
+  `KIND:group` and Apple's `X-ADDRESSBOOKSERVER-KIND`. A card keeps its own;
+  GUIVCard never converts one.
+- A member of a group that this address book does not hold is **reported, not
+  dropped**: a group spanning two books is legal.
+- A star marks a favourite. It rides in `CATEGORIES`, so it reaches your other
+  clients as a visible label rather than an extension most of them strip.
+
+### Conflicts
+- **No unconditional write exists.** Every change names the version it is
+  replacing; one that cannot is refused rather than made safe.
+- A change that loses its race comes back with the server's version, what you
+  were saving, and a field-by-field account of who moved what.
+- **When nothing is actually in contention it settles itself** — a phone
+  synced from a device while you edited a note is not a question for anybody.
+- When both sides really did change the same field, you choose, field by
+  field. Keeping the server's version is not a write at all.
+- A contact deleted elsewhere offers to be recreated rather than letting your
+  edit evaporate.
 
 ### Photos
-- **Metadata is stripped.** An uploaded photo is decoded and re-encoded, so the GPS coordinates of where it was taken, the camera model and the timestamp never reach your address book
-- **Orientation is applied**, because Google Contacts ignores the EXIF flag and would show a portrait photo on its side
-- **Size is bounded** to 1024 px and 512 KB, past what any client displays — a raw phone photo becomes megabytes of base64 that servers refuse and every device re-downloads on each sync
-- Transparency is kept by storing as PNG; everything else becomes JPEG
+- Frame the photo in the browser; the server decides what is stored.
+- **Metadata is stripped**, whatever was sent: the GPS coordinates of where it
+  was taken, the camera model and the timestamp never reach your address book.
+  The integration suite proves this by reading the bytes back off Radicale's
+  own disk.
+- Orientation applied, size bounded to 1024 px and 512 KB, transparency kept
+  as PNG and everything else as JPEG.
+- A photo the card only links to is shown as an address and **never fetched**:
+  asking that host for it would tell them who is looking at whom, and when.
 
-### Browse & sort
-- One line per contact: name, organization, and one way to reach them, with a `+N` badge for the rest. Uniform rows, so the list can be scanned
-- Live search across every field the card holds — name, emails, phones, organization, address components, and the properties only the detail view shows — no page reload
-- Sort by **first name**, **last name**, or **organization** — preference persisted across actions
-- Empty fields pushed to the bottom on all sort modes
-- Contact counter updates in real time while filtering
+### Browsing
+- Two panes: a scannable list, and the whole card beside it.
+- Search across everything a card holds, including the fields only the detail
+  view shows. It filters the copy your browser already has, so typing costs
+  nothing.
+- Sorting folds accents, so Élodie files under E rather than after Z.
+- Four distinct states — loading, empty book, no results, no favourites — so a
+  book that is still loading never looks like one that is empty.
+- A change made on another device appears within thirty seconds, at the cost
+  of one request that reads no contacts at all.
 
-### UI
-- Dark theme, custom CSS — no CDN dependency
-- Avatar with initials fallback when no photo is available
-- Flash messages colored by type: green for success, red for error
-- Keyboard shortcuts: `/` focuses the search, `N` opens a new contact, `Enter` opens the focused contact, `Esc` closes a dialog or clears the search, `?` lists them. A single key never fires while you are typing
-- Accessibility: labels on every input, ARIA roles on dialogs, list semantics on the contact list, the result count announced as it changes, and the focus returned to whatever opened a dialog. This has **not** been audited with a screen reader or an automated checker — see [compatibility](docs/compatibility.md)
+### Import and export
+- Export writes the cards exactly as the server stored them, unparsed.
+- Import tells you what it would do before it does any of it, and never
+  overwrites a contact already here from a file.
+
+### Interface
+- English and French, with a CI check that refuses a catalogue missing a key.
+- Dark theme, self-hosted fonts, nothing loaded from any other origin.
+- Dialogs trap focus and give it back.
+- Accessibility has **not** been audited with a screen reader or an automated
+  checker — see [compatibility](docs/compatibility.md).
 
 ### Security headers
-Every response carries a Content Security Policy with no `unsafe-inline` for
-scripts — the one inline script block is allowed by a per-response nonce, and
-the templates contain no inline event handler. Alongside it:
-`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+`default-src 'none'`, `script-src 'self'` with no nonce and no inline script,
+`img-src 'self' blob:` where `blob:` is only the photo cropper's preview, and
+no external origin at all. Alongside it: `X-Content-Type-Options`,
+`X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
 `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`, a
 `Permissions-Policy` denying camera, microphone, geolocation, payment and USB,
-and HSTS when `SECURE_COOKIES` is on.
+and HSTS when `SECURE_COOKIES` is on. There is no CORS, and a test asserts
+there never will be.
 
 ### Infrastructure
-- Runs on **gunicorn** (production WSGI server) — no Flask dev server warning. One worker with 8 threads, since sessions live in the process's memory
-- Multi-stage Docker image: the compiler toolchain stays in the build stage
-- Docker image published on Docker Hub: `tiritibambix/guivcard`
-- Multi-architecture builds: `linux/amd64`, `linux/arm64`
-- Uploads are bounded by `MAX_CONTENT_LENGTH`, and a card the server refuses for its size reports why
-- Dependency security audit via `pip-audit` on every push
-- vCard round-trip tests gate the image build, so a save can never start dropping fields unnoticed
-- GitHub Actions CI with explicit `GITHUB_TOKEN` permission scoping
+- A JSON API and a React interface, served from one origin by **gunicorn**.
+  One worker with threads, because sessions and the card cache live in the
+  process's memory — `app/gunicorn.conf.py` refuses to start with more.
+- Three-stage Docker image: the interface is built in a Node stage, the
+  compiler toolchain stays in the Python build stage, neither ships.
+- Published on Docker Hub as `tiritibambix/guivcard`, for `linux/amd64` and
+  `linux/arm64`.
+- `pip-audit` and `npm audit` on every push.
+- **The tests gate the image**, including a suite that runs the real
+  application against a real Radicale.
 
 ---
 
@@ -106,11 +169,11 @@ and HSTS when `SECURE_COOKIES` is on.
 
 ```env
 SECRET_KEY=<generate with: python3 -c "import secrets; print(secrets.token_hex(32))">
-CARDDAV_URL=http://radicale:5232/{username}/contacts/
+CARDDAV_URL=http://radicale:5232/{username}/
 ```
 
 `{username}` is replaced at login time with the authenticated user's username.  
-For a single-user setup, use a fixed URL: `http://radicale:5232/admin/contacts/`
+For a single-user setup, point it at that account's root: `http://radicale:5232/admin/`. To pin exactly one collection, name it and set `CARDDAV_SCOPE=single` — see [the migration note](docs/migration-carddav-url.md).
 
 **2. Run:**
 
@@ -138,6 +201,7 @@ docker compose up -d
 ## Documentation
 
 - [Compatibility](docs/compatibility.md) — which servers and clients have actually been checked, and the known gaps. Read this before trusting the app with an address book you care about.
+- [Credits](docs/credits.md) — where the interface's shape came from, and why none of its code did.
 - [CARDDAV_URL migration](docs/migration-carddav-url.md) — the variable now names the user root, what discovery asks the server for, and what it does without.
 - [Security policy](.github/SECURITY.md) — what is in scope and how to report a vulnerability privately.
 
@@ -155,9 +219,7 @@ services:
       # Flask secret key — generate with: python3 -c "import secrets; print(secrets.token_hex(32))"
       - SECRET_KEY=${SECRET_KEY}
       # CardDAV URL. Use {username} placeholder for multi-user setups:
-      #   http://radicale:5232/{username}/contacts/
       # Or a fixed collection (single-user):
-      #   http://radicale:5232/admin/contacts/
       - CARDDAV_URL=${CARDDAV_URL}
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:5000/login"]
@@ -174,7 +236,7 @@ services:
 ```bash
 git clone https://github.com/Tiritibambix/GUIVCard.git
 cd GUIVCard
-pip install -r app/requirements.txt pytest requests-mock
+pip install -r app/requirements.txt pytest requests-mock radicale
 export SECRET_KEY=dev CARDDAV_URL=http://localhost:5232/{username}/
 python -m app.app
 ```
@@ -202,11 +264,16 @@ exactly as they do in production. **This is the only supported development
 setup**: a permissive CORS header added to avoid the proxy would undo every
 layer that protects a write.
 
-Run the tests — they need no CardDAV server:
+Run the tests. Most need no server at all; the ones in
+`tests/integration/` start a real Radicale from this same environment, which
+is why `radicale` is in the list above.
 
 ```bash
 python -m pytest tests -q
-cd web && npm run type-check && npm run i18n:check
+```
+
+```bash
+cd web && npm run type-check && npm test && npm run i18n:check
 ```
 
 ---

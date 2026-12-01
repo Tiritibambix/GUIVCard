@@ -191,5 +191,47 @@ export interface ContactDraft {
   /** `dd/mm/yyyy`, or `dd/mm` when the year is not known. */
   birthday?: string
   note?: string
+  categories?: string[]
   remove_photo?: boolean
+}
+
+export interface Group {
+  id: string
+  book_id: string
+  filename: string
+  etag: string
+  uid: string
+  name: string
+  /** Which of the two spellings this card uses. Never changed by GUIVCard. */
+  style: 'apple' | 'rfc6350'
+  member_uids: string[]
+  member_ids: string[]
+  /** Members this address book does not hold. Reported, never dropped: a
+   *  group across two books is legal. */
+  unresolved: number
+}
+
+export interface MoveResult {
+  moved: boolean
+  copied?: boolean
+  message?: string
+  book_id: string
+  filename: string
+  etag: string
+  source?: { book_id: string; filename: string }
+}
+
+export interface ImportPreview {
+  total: number
+  would_add: number
+  already_here: number
+  unreadable: number
+  items: { uid: string; display_name: string; status: string }[]
+  truncated: boolean
+}
+
+export interface ImportResult {
+  added: number
+  already_here: number
+  unreadable: number
 }

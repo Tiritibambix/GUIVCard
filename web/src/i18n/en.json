@@ -21,16 +21,21 @@
     "manageAddressBooks": "Manage address books"
   },
   "books": {
+    "add": "New address book",
+    "name": "Name",
+    "colour": "Colour",
+    "rename": "Rename",
+    "delete": "Delete this address book",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteBody": "The address book and every contact in it are removed from the server. This cannot be undone.",
+    "colourLocal": "This server does not store a colour, so this one is remembered in this browser only.",
+    "setDefault": "New contacts go here",
     "heading": "Address books",
-    "all": "All contacts",
+    "all": "New contacts go here",
     "readOnly": "Read-only",
     "readOnlyHint": "This address book cannot be changed from here.",
-    "unknownAccess": "Write access unknown",
-    "unknownAccessHint": "The server did not say whether this address book can be changed. Editing is offered; the server will refuse it if it cannot.",
     "show": "Show {{name}}",
-    "hide": "Hide {{name}}",
-    "count_one": "{{count}} contact",
-    "count_other": "{{count}} contacts"
+    "hide": "Hide {{name}}"
   },
   "list": {
     "search": "Search contacts…",
@@ -176,5 +181,66 @@
     "cropFailed": "That image could not be cropped.",
     "notSaved": "The contact was saved, but the photo was not.",
     "linked": "This card links to a photo stored elsewhere. GUIVCard does not fetch it."
+  },
+  "merge": {
+    "title": "This contact changed while you were editing it",
+    "intro": "Both you and something else changed the same field. Choose which version to keep; everything else is already settled.",
+    "introNoBase": "GUIVCard no longer has the version you started from, so it cannot tell who changed what. Choose which version to keep for each field.",
+    "keepMine": "Yours",
+    "keepTheirs": "On the server",
+    "save": "Save this version",
+    "empty": "empty",
+    "alsoChanged_one": "{{count}} other field changed on the server and was kept",
+    "alsoChanged_other": "{{count}} other fields changed on the server and were kept",
+    "field": {
+      "display_name": "Name",
+      "name.given": "First name",
+      "name.family": "Last name",
+      "org": "Organisation",
+      "emails": "E-mail addresses",
+      "phones": "Phone numbers",
+      "address": "Address",
+      "url": "Website",
+      "birthday": "Birthday",
+      "note": "Notes"
+    }
+  },
+  "labels": {
+    "title": "Labels",
+    "add": "Add a label",
+    "remove": "Remove {{name}}",
+    "placeholder": "Type a label and press Enter"
+  },
+  "move": {
+    "title": "Move to another address book",
+    "action": "Move",
+    "copied": "Copied, but the original changed and was kept. Delete it yourself once you have looked."
+  },
+  "transfer": {
+    "export": "Export",
+    "import": "Import",
+    "exportHint": "Every contact in this address book, as one .vcf file.",
+    "importTitle": "Import contacts",
+    "choose": "Choose a .vcf file",
+    "willAdd_one": "{{count}} contact will be added.",
+    "willAdd_other": "{{count}} contacts will be added.",
+    "alreadyHere_one": "{{count}} is already here and will be left alone.",
+    "alreadyHere_other": "{{count}} are already here and will be left alone.",
+    "unreadable_one": "{{count}} could not be read.",
+    "unreadable_other": "{{count}} could not be read.",
+    "confirm": "Import them",
+    "done_one": "{{count}} contact added.",
+    "done_other": "{{count}} contacts added.",
+    "skipHint": "A contact already here is never overwritten from a file."
+  },
+  "groups": {
+    "title": "Groups",
+    "add": "New group",
+    "name": "Group name",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "unresolved_one": "{{count}} member is not in this address book.",
+    "unresolved_other": "{{count}} members are not in this address book.",
+    "member": "In this group"
   }
 }

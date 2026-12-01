@@ -26,3 +26,13 @@ def flatten_value(value) -> str:
     if isinstance(value, (list, tuple)):
         return ', '.join(text for text in (flatten_value(item) for item in value) if text)
     return as_str(value).strip()
+
+
+def first_line(vobj, name: str):
+    """The first instance of a property, or None.
+
+    Here rather than beside the writers because the readers need it too, and
+    having it in either of those would make them import each other.
+    """
+    lines = vobj.contents.get(name)
+    return lines[0] if lines else None

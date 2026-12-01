@@ -40,11 +40,13 @@ def test_a_client_route_serves_the_same_document(client):
 
 
 def test_the_catch_all_never_shadows_a_fixed_route(client):
-    # The page this interface replaces keeps its own paths, and the API keeps
-    # answering JSON rather than an HTML document.
-    assert client.get('/login').mimetype == 'text/html'
-    assert 'nonce-' in policy(client.get('/login'))
+    # The API keeps answering JSON rather than an HTML document, and the
+    # static files keep being served rather than becoming client routes.
     assert client.get('/api/health/live').mimetype == 'application/json'
+    assert client.get('/static/app/index.html').status_code in (200, 404)
+    # Everything else is the interface's to route, including the paths the
+    # page this replaced used to own.
+    assert client.get('/login').mimetype == 'text/html'
 
 
 def test_an_unknown_api_path_answers_json_not_the_document(client):

@@ -33,6 +33,30 @@ def report(*cards, path=PATH) -> bytes:
             % body).encode('utf-8')
 
 
+NO_SYNC = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<D:error xmlns:D="DAV:"><D:valid-sync-token/></D:error>'
+)
+
+
+def sync_answer(cards, path=PATH, token='"sync-1"', removed=()):
+    """A sync-collection multistatus: what changed, what went, the token."""
+    body = ''
+    for filename, etag, _text in cards:
+        body += ('<D:response><D:href>%s%s</D:href><D:propstat><D:prop>'
+                 '<D:getetag>%s</D:getetag></D:prop>'
+                 '<D:status>HTTP/1.1 200 OK</D:status></D:propstat>'
+                 '</D:response>' % (path, filename, etag))
+    for filename in removed:
+        body += ('<D:response><D:href>%s%s</D:href>'
+                 '<D:status>HTTP/1.1 404 Not Found</D:status>'
+                 '</D:response>' % (path, filename))
+    return ('<?xml version="1.0" encoding="utf-8"?>'
+            '<D:multistatus xmlns:D="DAV:">%s'
+            '<D:sync-token>%s</D:sync-token></D:multistatus>'
+            % (body, token)).encode('utf-8')
+
+
 CTAG_BODY = ('<?xml version="1.0" encoding="utf-8"?>'
              '<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"'
              ' xmlns:CS="http://calendarserver.org/ns/">'
@@ -54,19 +78,30 @@ class FakeResponse:
 class ScriptedClient:
     """Counts what it was asked, and can be made slow on purpose."""
 
-    def __init__(self, cards=(), ctag='"v1"', report_delay=0.0, path=PATH):
+    def __init__(self, cards=(), ctag='"v1"', report_delay=0.0, path=PATH,
+                 sync=False):
         self.cards = cards or (('c1.vcf', '"e1"', card()),)
         self.ctag = ctag
         self.report_delay = report_delay
         self.path = path
+        #: Most of these tests are about the ctag ladder, so the scripted
+        #: server refuses sync-collection and the cache falls back to
+        #: reading in full. The delta has its own tests.
+        self.sync = sync
         self.propfinds = 0
         self.reports = 0
+        self.syncs = 0
 
     def propfind(self, url, body, depth='0'):
         self.propfinds += 1
         return FakeResponse(207, (CTAG_BODY % self.ctag).encode('utf-8'))
 
     def report(self, url, body, depth='1'):
+        if 'sync-collection' in body:
+            self.syncs += 1
+            if not self.sync:
+                return FakeResponse(403, NO_SYNC.encode('utf-8'))
+            return FakeResponse(207, sync_answer(self.cards, path=self.path))
         self.reports += 1
         if self.report_delay:
             time.sleep(self.report_delay)
@@ -88,6 +123,9 @@ def test_a_cold_cache_reads_the_ctag_then_the_cards():
     assert cache.loaded
     assert client.propfinds == 1
     assert client.reports == 1
+    # And one attempt to obtain a sync token, which this server refuses.
+    assert client.syncs == 1
+    assert cache.supports_sync is False
     # Recorded, so the next poll has something to compare against.
     assert cache.ctag == '"v1"'
 

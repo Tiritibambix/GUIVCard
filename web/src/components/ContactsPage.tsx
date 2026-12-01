@@ -2,13 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Folder, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-import type { SortOrder } from '@/api/types'
+import { ApiError, api } from '@/api/client'
+import type { ContactRow as Row, SortOrder } from '@/api/types'
+import { useBackgroundSync } from '@/hooks/useBackgroundSync'
 import { useRoute } from '@/hooks/useRoute'
 import { useBooks } from '@/state/books'
 import { useContacts } from '@/state/contacts'
 import { ContactCard } from './ContactCard'
 import { ContactEditor } from './ContactEditor'
 import { ContactRow } from './ContactRow'
+import { TransferButtons } from './Transfer'
 import { SearchField } from './SearchField'
 import {
   Failure,
@@ -50,8 +53,7 @@ export function ContactsPage() {
   // be sent to someone.
   const { route, open, close } = useRoute()
   const [creating, setCreating] = useState(false)
-  const writableBooks = useBooks((state) => state.writableBooks)
-  const canWrite = writableBooks().length > 0
+  const [starFailed, setStarFailed] = useState<ApiError | null>(null)
   const selected = route.filename ? { bookId: route.bookId, filename: route.filename } : null
 
   const visibleIds = useMemo(
@@ -62,6 +64,16 @@ export function ContactsPage() {
   // Bumped after a write, so the list catches up with what just changed.
   const [changeToken, setChangeToken] = useState(0)
   const noteChange = useCallback(() => setChangeToken((token) => token + 1), [])
+
+  // And after a change made somewhere else, which the poll notices.
+  useBackgroundSync(
+    useCallback(
+      (stale: string[]) => {
+        if (stale.some((id) => visibleIds.includes(id))) noteChange()
+      },
+      [visibleIds, noteChange],
+    ),
+  )
 
   useEffect(() => {
     void load(visibleIds)
@@ -75,6 +87,28 @@ export function ContactsPage() {
 
   const searching = query.trim() !== ''
   const loadedAny = visibleIds.some((id) => id in indexes)
+
+  // Keyed on `books`, not on the selector: that function's identity never
+  // changes, so a memo depending on it is computed once — before the books
+  // have loaded — and every row then thinks its address book is read-only.
+  const writableIds = useMemo(
+    () => new Set(books.filter((book) => book.read_only !== true)
+      .map((book) => book.book_id)),
+    [books],
+  )
+  const canWrite = writableIds.size > 0
+
+  /** Starring is a whole-card write, like any other change to a contact, so
+   *  it carries the row's ETag and reports a race rather than retrying. */
+  async function toggleStar(row: Row) {
+    setStarFailed(null)
+    try {
+      await api.setFavourite(row.book_id, row.filename, !row.favourite, row.etag)
+      noteChange()
+    } catch (caught) {
+      setStarFailed(caught instanceof ApiError ? caught : null)
+    }
+  }
 
   const colourFor = (bookId: string) => {
     if (visibleIds.length < 2) return null
@@ -99,7 +133,9 @@ export function ContactsPage() {
                   selected?.filename === row.filename
                 }
                 colour={colourFor(row.book_id)}
+                canWrite={writableIds.has(row.book_id)}
                 onSelect={() => open(row.book_id, row.filename)}
+                onToggleFavourite={() => void toggleStar(row)}
               />
             </li>
           ))}
@@ -141,6 +177,11 @@ export function ContactsPage() {
           >
             <Folder className="h-5 w-5" />
           </button>
+          <TransferButtons
+            bookId={visibleIds[0] ?? null}
+            canWrite={canWrite}
+            onImported={noteChange}
+          />
           <button
             type="button"
             onClick={() => setCreating(true)}
@@ -201,6 +242,11 @@ export function ContactsPage() {
         </label>
       </div>
 
+      {starFailed && (
+        <p role="alert" className="rounded-xl border border-danger/25 bg-danger/10 px-3 py-2 text-xs text-danger">
+          {t(`error.${starFailed.code}`, { defaultValue: t('error.unknown') })}
+        </p>
+      )}
       {unreadable > 0 && (
         <p className="rounded-xl border border-warn/25 bg-warn/10 px-3 py-2 text-xs text-warn">
           {t('list.unreadable', { count: unreadable })}
