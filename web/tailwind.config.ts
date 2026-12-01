@@ -15,6 +15,7 @@ export default {
         border: 'rgb(var(--border) / <alpha-value>)',
         border2: 'rgb(var(--border2) / <alpha-value>)',
         accent: 'rgb(var(--accent) / <alpha-value>)',
+        'accent-strong': 'rgb(var(--accent-strong) / <alpha-value>)',
         text: 'rgb(var(--text) / <alpha-value>)',
         muted: 'rgb(var(--muted) / <alpha-value>)',
         muted2: 'rgb(var(--muted2) / <alpha-value>)',

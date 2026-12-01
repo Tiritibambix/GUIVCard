@@ -2,6 +2,7 @@ import { create } from 'zustand'
 
 import { api } from '@/api/client'
 import type { Book } from '@/api/types'
+import { DATA_COLOURS } from '@/lib/palette'
 
 /** Which books are shown, and which one a new contact goes into.
  *
@@ -55,12 +56,6 @@ interface BooksState {
   writableBooks: () => Book[]
 }
 
-/** Eight colours, assigned in order to books the server has no colour for. */
-const PALETTE = [
-  '#6c9fff', '#6bcb77', '#ffc144', '#ff6b6b',
-  '#b06cff', '#2ec5c5', '#ff8fb1', '#8da2fb',
-]
-
 export const useBooks = create<BooksState>((set, get) => ({
   books: [],
   loaded: false,
@@ -113,7 +108,7 @@ export const useBooks = create<BooksState>((set, get) => ({
     const local = get().localColours[book.book_id]
     if (local) return local
     const position = get().books.findIndex((item) => item.book_id === book.book_id)
-    return position < 0 ? null : PALETTE[position % PALETTE.length]
+    return position < 0 ? null : DATA_COLOURS[position % DATA_COLOURS.length]
   },
 
   writableBooks() {

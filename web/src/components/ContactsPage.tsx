@@ -187,7 +187,7 @@ export function ContactsPage() {
             onClick={() => setCreating(true)}
             disabled={!canWrite}
             title={canWrite ? t('list.newContact') : t('books.readOnlyHint')}
-            className={`flex items-center gap-1.5 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white max-md:min-h-11 ${
+            className={`flex items-center gap-1.5 rounded-xl bg-accent-strong px-3 py-2 text-sm font-medium text-white max-md:min-h-11 ${
               canWrite ? '' : 'cursor-not-allowed opacity-50'
             }`}
           >
@@ -212,7 +212,7 @@ export function ContactsPage() {
               aria-pressed={view === option}
               onClick={() => setView(option)}
               className={`rounded-lg px-3 py-1.5 text-sm max-md:min-h-11 ${
-                view === option ? 'bg-accent text-white' : 'text-muted'
+                view === option ? 'bg-accent-strong text-white' : 'text-muted'
               }`}
             >
               {option === 'all' ? t('list.allContacts') : t('list.favourites')}

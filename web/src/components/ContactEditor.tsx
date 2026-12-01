@@ -498,7 +498,7 @@ export function ContactEditor({
             <button
               type="submit"
               disabled={busy}
-              className="rounded-xl bg-accent px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+              className="rounded-xl bg-accent-strong px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
             >
               {busy ? t('editor.saving') : t('editor.save')}
             </button>

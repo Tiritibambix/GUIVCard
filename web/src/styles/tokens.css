@@ -1,21 +1,39 @@
-/* GUIVCard's own palette, carried over from the page this interface replaces.
+/* The palette.
  *
- * Every value is an unprefixed RGB triple so Tailwind can apply an alpha to it
- * (rgb(var(--accent) / 0.1)). A component names a role, never a shade, which
- * is what will make a light theme a matter of redefining this block rather
- * than editing every component.
+ * Carried over from SilentSuite's dark theme, which is what this interface is
+ * asked to sit beside: a deep blue-black rather than a neutral one, cool grey
+ * text, and a single emerald accent. Only the values are shared; none of
+ * their code is (see docs/credits.md).
+ *
+ * Every value is an unprefixed RGB triple so Tailwind can apply an alpha to
+ * it — rgb(var(--accent) / 0.1) is how an icon chip is tinted. A component
+ * names a role, never a shade, which is what would make a light theme a
+ * matter of redefining this block rather than editing every component.
  */
 :root {
-  --bg: 15 17 23;
-  --surface: 24 28 39;
-  --surface2: 30 35 51;
-  --border: 37 43 59;
-  --border2: 47 55 73;
-  --accent: 108 159 255;
-  --text: 232 234 240;
-  --muted: 136 146 164;
-  --muted2: 96 104 120;
-  --danger: 255 107 107;
-  --success: 107 203 119;
-  --warn: 255 193 68;
+  /* The page, and the two surfaces that sit on it. --surface is a panel;
+   * --surface2 is the same panel under a pointer. */
+  --bg: 10 16 24;
+  --surface: 17 27 39;
+  --surface2: 23 35 50;
+
+  /* Two weights of rule: --border separates, --border2 encloses. */
+  --border: 37 53 73;
+  --border2: 48 68 92;
+
+  /* Emerald, at the two jobs it has to do. --accent is text and icons on a
+   * dark surface; --accent-strong is a fill with white on top, which the
+   * lighter one cannot carry. */
+  --accent: 52 211 153;
+  --accent-strong: 4 120 87;
+
+  /* Three weights of text: what you read, what gives it context, and what is
+   * only there until you need it. */
+  --text: 217 223 232;
+  --muted: 163 179 201;
+  --muted2: 107 125 150;
+
+  --danger: 248 113 113;
+  --success: 52 211 153;
+  --warn: 251 191 36;
 }

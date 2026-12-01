@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Pencil, Star, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Cake,
+  Globe,
+  Link2,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  Star,
+  StickyNote,
+  Tag,
+  Trash2,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/api/client'
@@ -223,7 +237,7 @@ export function ContactCard({
         />
       )}
 
-      <div className="mt-6 space-y-5">{sections}</div>
+      <div className="mt-7 space-y-4">{sections}</div>
 
       {!hasSections && contact.extra.length === 0 && (
         <p className="mt-6 text-sm text-muted2">{t('card.nothingElse')}</p>
@@ -238,13 +252,39 @@ export function ContactCard({
 // Sections
 // ---------------------------------------------------------------------------
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** A field group: an icon, the name of the field, and its values.
+ *
+ * The icon is the interface pointing at a kind of field, so it wears the
+ * accent — and nothing that stands for data, an avatar or an address book,
+ * ever does. That is what keeps a tinted chip from reading as a label
+ * somebody chose, and keeps a green avatar from reading as selected.
+ *
+ * The icon is decoration, not information: the field is already named beside
+ * it, so it is hidden from assistive technology rather than described twice.
+ */
+function Section({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: LucideIcon
+  title: string
+  children: React.ReactNode
+}) {
   return (
-    <section>
-      <h3 className="mb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
-        {title}
-      </h3>
-      <div className="space-y-1.5 text-sm">{children}</div>
+    <section className="flex gap-3">
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/15 bg-accent/10 text-accent"
+      >
+        <Icon className="h-4 w-4" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
+          {title}
+        </h3>
+        <div className="mt-1 space-y-1.5 text-sm">{children}</div>
+      </div>
     </section>
   )
 }
@@ -296,7 +336,7 @@ function Typed({
   if (values.length === 0) return null
   const href = kind === 'email' ? mailtoHref : telHref
   return (
-    <Section title={title}>
+    <Section icon={kind === 'email' ? Mail : Phone} title={title}>
       {values.map((value, index) => (
         <div key={`${value.value}-${index}`} className="flex items-baseline gap-2">
           <Line href={href(value.value)} text={value.value} />
@@ -311,7 +351,7 @@ function Addresses({ contact }: { contact: Contact }) {
   const { t } = useTranslation()
   if (contact.addresses.length === 0) return null
   return (
-    <Section title={t('card.address')}>
+    <Section icon={MapPin} title={t('card.address')}>
       {contact.addresses.map((address, index) => {
         const lines = addressLines(address)
         if (lines.length === 0) return null
@@ -334,7 +374,7 @@ function Websites({ contact }: { contact: Contact }) {
   const { t } = useTranslation()
   if (contact.urls.length === 0) return null
   return (
-    <Section title={t('card.website')}>
+    <Section icon={Globe} title={t('card.website')}>
       {contact.urls.map((url, index) => (
         <Line key={`${url}-${index}`} href={webHref(url)} text={url} />
       ))}
@@ -364,7 +404,7 @@ function Birthday({ contact }: { contact: Contact }) {
   }
 
   return (
-    <Section title={t('card.birthday')}>
+    <Section icon={Cake} title={t('card.birthday')}>
       <span className="text-text">{shown}</span>
     </Section>
   )
@@ -374,7 +414,7 @@ function LinkedPhoto({ contact }: { contact: Contact }) {
   const { t } = useTranslation()
   if (!contact.photo_uri || contact.photo) return null
   return (
-    <Section title={t('card.photo')}>
+    <Section icon={Link2} title={t('card.photo')}>
       {/* Shown as an address, never loaded: fetching it would tell that host
           who is looking at which contact and when. */}
       <p className="text-xs leading-relaxed text-muted2">{t('photo.linked')}</p>
@@ -387,7 +427,7 @@ function Note({ contact }: { contact: Contact }) {
   const { t } = useTranslation()
   if (!contact.note.trim()) return null
   return (
-    <Section title={t('card.note')}>
+    <Section icon={StickyNote} title={t('card.note')}>
       <p className="whitespace-pre-wrap text-text [overflow-wrap:anywhere]">
         {contact.note}
       </p>
@@ -399,7 +439,7 @@ function Labels({ contact }: { contact: Contact }) {
   const { t } = useTranslation()
   if (contact.categories.length === 0) return null
   return (
-    <Section title={t('card.labels')}>
+    <Section icon={Tag} title={t('card.labels')}>
       <div className="flex flex-wrap gap-1.5">
         {contact.categories.map((label) => (
           <span
@@ -468,11 +508,16 @@ function CardSkeleton() {
           <div className="skeleton h-3 w-32 rounded" />
         </div>
       </div>
-      <div className="mt-8 space-y-5">
+      {/* The same shape the card will have, chip included, so the layout
+          does not jump when the real fields arrive. */}
+      <div className="mt-7 space-y-4">
         {[0, 1, 2].map((index) => (
-          <div key={index} className="space-y-2">
-            <div className="skeleton h-2.5 w-20 rounded" />
-            <div className="skeleton h-3.5 w-56 rounded" />
+          <div key={index} className="flex gap-3">
+            <div className="skeleton mt-0.5 h-9 w-9 shrink-0 rounded-xl" />
+            <div className="flex-1 space-y-2">
+              <div className="skeleton h-2.5 w-20 rounded" />
+              <div className="skeleton h-3.5 w-56 rounded" />
+            </div>
           </div>
         ))}
       </div>

@@ -1,25 +1,17 @@
 import { useState } from 'react'
 
+import { colourFor } from '@/lib/palette'
+
 /** A contact's photo, or its initials on a colour derived from its name.
  *
  * Only a photo served by our own API is loaded. A vCard may hold
  * PHOTO;VALUE=uri pointing anywhere, and fetching it would tell that host who
  * is looking at which contact and when, so a remote photo is never a request
  * this interface makes.
+ *
+ * The colour comes from the shared data palette, which has no green in it:
+ * emerald belongs to the interface, and an emerald avatar would look selected.
  */
-const COLOURS = [
-  'bg-emerald-600', 'bg-blue-600', 'bg-violet-600', 'bg-pink-600',
-  'bg-amber-600', 'bg-cyan-600', 'bg-rose-600', 'bg-indigo-600',
-]
-
-function colourFor(name: string): string {
-  let hash = 0
-  for (let index = 0; index < name.length; index += 1) {
-    hash = name.charCodeAt(index) + ((hash << 5) - hash)
-  }
-  return COLOURS[Math.abs(hash) % COLOURS.length]
-}
-
 const SIZES = {
   sm: 'h-10 w-10 text-sm',
   md: 'h-16 w-16 text-xl',
@@ -64,7 +56,8 @@ export function Avatar({
   return (
     <div
       aria-hidden="true"
-      className={`${SIZES[size]} ${colourFor(name)} flex shrink-0 items-center justify-center rounded-full border-2 border-border2 font-display text-white`}
+      style={{ backgroundColor: colourFor(name) }}
+      className={`${SIZES[size]} flex shrink-0 items-center justify-center rounded-full border-2 border-border2 font-display text-white`}
     >
       {initials || '?'}
     </div>

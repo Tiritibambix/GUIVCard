@@ -16,6 +16,12 @@ relicensing this whole project, with the network-use clause that comes with it.
 So their work was read the way one reads a good building before designing
 another: for what it gets right and why.
 
+The dark palette in `web/src/styles/tokens.css` carries over their values:
+the blue-black page rather than a neutral one, the two surfaces above it, the
+cool grey text and the single emerald accent. Twelve colour values, written as
+our own tokens with our own names and our own light-theme intent — no
+stylesheet, class or component came with them.
+
 Their test suites were also useful as a description of the vCard format's
 behaviour in the wild — Apple's year-less birthdays, grouped `X-ABLabel`
 properties, quoted-printable continuations that precede vCard unfolding. Those
@@ -39,6 +45,11 @@ Where GUIVCard deliberately differs:
   and written. SilentSuite has no notion of a vCard group at all.
 - The interface is translated. SilentSuite's contacts screen is English in the
   source.
+- The accent is never a data colour. SilentSuite hashes a contact's name into a
+  palette that includes their own emerald, so a contact can be the colour of a
+  selected row. Here the avatar and address-book palette
+  (`web/src/lib/palette.ts`) has no green in it at all, and every colour in it
+  carries white initials at 4.5:1.
 
 ## Libraries
 

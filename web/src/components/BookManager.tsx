@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/api/client'
 import type { Book } from '@/api/types'
+import { DATA_COLOURS } from '@/lib/palette'
 import { useBooks } from '@/state/books'
 import { useContacts } from '@/state/contacts'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -15,11 +16,6 @@ import { ConfirmDialog } from './ConfirmDialog'
  * Which it is comes from the server's own answer to the PROPPATCH, not from a
  * guess about what Radicale supports.
  */
-const SWATCHES = [
-  '#6c9fff', '#6bcb77', '#ffc144', '#ff6b6b',
-  '#b06cff', '#2ec5c5', '#ff8fb1', '#8da2fb',
-]
-
 export function BookManager({ onChanged }: { onChanged: () => void }) {
   const { t } = useTranslation()
   const books = useBooks((state) => state.books)
@@ -270,7 +266,7 @@ function Swatches({
       {open && (
         <>
           <div className="mt-1 flex flex-wrap gap-1">
-            {SWATCHES.map((colour) => (
+            {DATA_COLOURS.map((colour) => (
               <button
                 key={colour}
                 type="button"

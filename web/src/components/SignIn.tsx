@@ -89,7 +89,7 @@ export function SignIn() {
           <button
             type="submit"
             disabled={busy}
-            className="mt-5 w-full rounded-xl bg-accent py-2.5 text-sm font-medium text-white disabled:opacity-60"
+            className="mt-5 w-full rounded-xl bg-accent-strong py-2.5 text-sm font-medium text-white disabled:opacity-60"
           >
             {busy ? t('signIn.working') : t('signIn.submit')}
           </button>
