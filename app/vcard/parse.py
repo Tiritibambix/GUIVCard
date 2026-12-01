@@ -126,6 +126,8 @@ def _empty_contact() -> dict:
         'kind': 'individual',
         'name': 'No Name',
         'first_name': '', 'last_name': '',
+        'name_prefix': '', 'name_middle': '', 'name_suffix': '',
+        'org_units': [],
         'email': '', 'phone': '', 'org': '',
         'emails': [], 'phones': [],
         'url': '', 'birthday': '', 'note': '',
@@ -170,8 +172,14 @@ def contact_from_text(text: str, with_photo: bool = True) -> dict:
 
     try:
         if 'n' in vcard_data.contents:
-            contact['first_name'] = vcard_data.n.value.given or ''
-            contact['last_name'] = vcard_data.n.value.family or ''
+            name = vcard_data.n.value
+            contact['first_name'] = name.given or ''
+            contact['last_name'] = name.family or ''
+            # Shown in their own fields now, so a card carrying 'Dr.' or a
+            # middle name can be corrected rather than only admired.
+            contact['name_prefix'] = flatten_value(getattr(name, 'prefix', ''))
+            contact['name_middle'] = flatten_value(getattr(name, 'additional', ''))
+            contact['name_suffix'] = flatten_value(getattr(name, 'suffix', ''))
     except Exception:
         pass
 
@@ -208,6 +216,12 @@ def contact_from_text(text: str, with_photo: bool = True) -> dict:
             if isinstance(val, list):
                 val = val[0] if val else ''
             contact['org'] = str(val) if val else ''
+            units = vcard_data.org.value
+            if isinstance(units, list) and units and isinstance(units[0], list):
+                units = units[0]
+            if isinstance(units, list):
+                contact['org_units'] = [flatten_value(unit) for unit in units[1:]
+                                        if flatten_value(unit)]
     except Exception:
         pass
 

@@ -61,8 +61,12 @@ def contact_json(book_id: str, filename: str, entry) -> dict:
         'name': {
             'given': contact.get('first_name', ''),
             'family': contact.get('last_name', ''),
+            'prefix': contact.get('name_prefix', ''),
+            'middle': contact.get('name_middle', ''),
+            'suffix': contact.get('name_suffix', ''),
         },
         'org': contact.get('org', ''),
+        'org_units': contact.get('org_units', []),
         'emails': contact.get('emails', []),
         'phones': contact.get('phones', []),
         'addresses': contact.get('addresses', []),

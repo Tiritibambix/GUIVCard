@@ -363,9 +363,13 @@ def test_a_card_reports_the_properties_the_editor_cannot_write(client):
     nickname = next(field for field in body['extra']
                     if field['property'] == 'nickname')
     # The property name travels with the label so the interface can translate
-    # it instead of being handed English assembled on the server.
+    # it instead of being handed English assembled on the server. 'index' says
+    # which instance of that property this is, so one of three X-FOO lines can
+    # be corrected and the others left; 'editable' says whether its value is
+    # plain enough text to be rewritten from a single input.
     assert nickname == {'property': 'nickname', 'label': 'Nickname',
-                        'value': 'Prof', 'truncated': False}
+                        'value': 'Prof', 'truncated': False,
+                        'index': 0, 'editable': True}
 
 
 def test_categories_are_not_repeated_under_other_fields(client):

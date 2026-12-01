@@ -7,7 +7,9 @@ import { ApiError, api, conflictOf, type Conflict } from '@/api/client'
 import type { Contact, ContactDraft, TypedValue } from '@/api/types'
 import { useFocusTrap } from '@/hooks/useFocusTrap'
 import { useBooks } from '@/state/books'
+import { AddressRows, EMPTY_ADDRESS, type AddressRow } from './AddressRows'
 import { LabelChips } from './LabelChips'
+import { OtherFieldRows, type OtherFieldEdit } from './OtherFieldRows'
 import { MergeSheet } from './MergeSheet'
 import { PhotoPicker } from './PhotoPicker'
 
@@ -89,12 +91,21 @@ export function ContactEditor({
   const [org, setOrg] = useState(contact?.org ?? '')
   const [emails, setEmails] = useState<Row[]>(() => rowsFrom(contact?.emails))
   const [phones, setPhones] = useState<Row[]>(() => rowsFrom(contact?.phones))
-  const first = contact?.addresses[0]
-  const [street, setStreet] = useState(first?.street ?? '')
-  const [city, setCity] = useState(first?.city ?? '')
-  const [postal, setPostal] = useState(first?.postal ?? '')
-  const [country, setCountry] = useState(first?.country ?? '')
-  const [url, setUrl] = useState(contact?.urls[0] ?? '')
+  const [prefix, setPrefix] = useState(contact?.name.prefix ?? '')
+  const [middle, setMiddle] = useState(contact?.name.middle ?? '')
+  const [suffix, setSuffix] = useState(contact?.name.suffix ?? '')
+  const [orgUnits, setOrgUnits] = useState<string[]>(contact?.org_units ?? [])
+  // Every address, not the first one. A card that has been through a few
+  // transfers can carry several, and until now only one of them could be
+  // reached — so junk was visible on the card and not removable.
+  const [addresses, setAddresses] = useState<AddressRow[]>(
+    () => (contact?.addresses.length ? contact.addresses.map((row) => ({ ...row }))
+                                     : [{ ...EMPTY_ADDRESS }]),
+  )
+  const [urls, setUrls] = useState<string[]>(
+    () => (contact?.urls.length ? [...contact.urls] : ['']),
+  )
+  const [otherEdits, setOtherEdits] = useState<OtherFieldEdit[]>([])
   const [birthday, setBirthday] = useState(contact?.birthday.text ?? '')
   const [note, setNote] = useState(contact?.note ?? '')
   const [labels, setLabels] = useState<string[]>(contact?.categories ?? [])
@@ -125,8 +136,13 @@ export function ContactEditor({
       body.org = org.trim()
       body.emails = rows(emails)
       body.phones = rows(phones)
-      body.address = { street, city, postal, country }
-      body.url = url.trim()
+      body.addresses = addresses
+      body.urls = urls
+      body.org_units = orgUnits
+      body.name = {
+        given: given.trim(), family: family.trim(),
+        prefix: prefix.trim(), middle: middle.trim(), suffix: suffix.trim(),
+      }
       body.birthday = birthday.trim()
       body.note = note
       body.categories = labels
@@ -135,22 +151,28 @@ export function ContactEditor({
 
     // Editing: mention a field only when it actually moved, so the save
     // cannot disturb anything the person did not touch.
-    if (given.trim() !== contact.name.given || family.trim() !== contact.name.family) {
-      body.name = { given: given.trim(), family: family.trim() }
+    if (
+      given.trim() !== contact.name.given ||
+      family.trim() !== contact.name.family ||
+      prefix.trim() !== (contact.name.prefix ?? '') ||
+      middle.trim() !== (contact.name.middle ?? '') ||
+      suffix.trim() !== (contact.name.suffix ?? '')
+    ) {
+      body.name = {
+        given: given.trim(), family: family.trim(),
+        prefix: prefix.trim(), middle: middle.trim(), suffix: suffix.trim(),
+      }
       body.display_name = `${given.trim()} ${family.trim()}`.trim()
     }
     if (org.trim() !== contact.org) body.org = org.trim()
     if (!rowsEqual(emails, rowsFrom(contact.emails))) body.emails = rows(emails)
     if (!rowsEqual(phones, rowsFrom(contact.phones))) body.phones = rows(phones)
-    if (
-      street !== (first?.street ?? '') ||
-      city !== (first?.city ?? '') ||
-      postal !== (first?.postal ?? '') ||
-      country !== (first?.country ?? '')
-    ) {
-      body.address = { street, city, postal, country }
+    if (addressesChanged(addresses, contact.addresses)) {
+      body.addresses = addresses
     }
-    if (url.trim() !== (contact.urls[0] ?? '')) body.url = url.trim()
+    if (listChanged(urls, contact.urls)) body.urls = urls
+    if (listChanged(orgUnits, contact.org_units)) body.org_units = orgUnits
+    if (otherEdits.length > 0) body.extra = otherEdits
     if (birthday.trim() !== contact.birthday.text) body.birthday = birthday.trim()
     if (note !== contact.note) body.note = note
     if (labels.join('\u001f') !== contact.categories.join('\u001f')) {
@@ -272,7 +294,7 @@ export function ContactEditor({
         role="dialog"
         aria-modal="true"
         aria-label={editing ? t('editor.editTitle') : t('editor.newTitle')}
-        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border border-border2 bg-surface p-5 md:max-w-lg md:rounded-2xl md:p-6"
+        className="max-h-[92vh] w-full overflow-y-auto rounded-t-2xl border border-border2 bg-surface p-5 md:max-w-3xl md:rounded-2xl md:p-6"
       >
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-border2 md:hidden" />
 
@@ -343,9 +365,39 @@ export function ContactEditor({
             {nameError}
           </p>
 
+          <details className="mt-1">
+            <summary className="cursor-pointer text-[0.7rem] text-muted2 hover:text-text">
+              {t('editor.moreName')}
+            </summary>
+            <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label={t('editor.namePrefix')}>
+                <input value={prefix} onChange={(e) => setPrefix(e.target.value)}
+                       className={inputClass} />
+              </Field>
+              <Field label={t('editor.nameMiddle')}>
+                <input value={middle} onChange={(e) => setMiddle(e.target.value)}
+                       className={inputClass} />
+              </Field>
+              <Field label={t('editor.nameSuffix')}>
+                <input value={suffix} onChange={(e) => setSuffix(e.target.value)}
+                       className={inputClass} />
+              </Field>
+            </div>
+          </details>
+
           <Field label={t('editor.org')}>
             <input value={org} onChange={(e) => setOrg(e.target.value)} className={inputClass} />
           </Field>
+
+          <TextRows
+            title={t('editor.orgUnits')}
+            addLabel={t('editor.addOrgUnit')}
+            removeLabel={t('editor.removeOrgUnit')}
+            values={orgUnits}
+            onChange={setOrgUnits}
+            inputClass={inputClass}
+            allowEmpty
+          />
 
           {!editing && writable.length > 1 && (
             <Field label={t('editor.addressBook')}>
@@ -380,26 +432,19 @@ export function ContactEditor({
             inputMode="tel"
           />
 
-          <SectionLabel>{t('editor.address')}</SectionLabel>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={t('editor.street')}>
-              <input value={street} onChange={(e) => setStreet(e.target.value)} className={inputClass} />
-            </Field>
-            <Field label={t('editor.city')}>
-              <input value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} />
-            </Field>
-            <Field label={t('editor.postal')}>
-              <input value={postal} onChange={(e) => setPostal(e.target.value)} className={inputClass} />
-            </Field>
-            <Field label={t('editor.country')}>
-              <input value={country} onChange={(e) => setCountry(e.target.value)} className={inputClass} />
-            </Field>
-          </div>
+          <AddressRows rows={addresses} onChange={setAddresses}
+                       inputClass={inputClass} />
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={t('editor.website')}>
-              <input value={url} onChange={(e) => setUrl(e.target.value)} className={inputClass} />
-            </Field>
+          <TextRows
+            title={t('editor.websites')}
+            addLabel={t('editor.addWebsite')}
+            removeLabel={t('editor.removeWebsite')}
+            values={urls}
+            onChange={setUrls}
+            inputClass={inputClass}
+          />
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={t('editor.birthday')} hint={t('editor.birthdayHint')}>
               <input
                 value={birthday}
@@ -421,6 +466,15 @@ export function ContactEditor({
           </Field>
 
           <LabelChips values={labels} onChange={setLabels} />
+
+          {contact && (
+            <OtherFieldRows
+              fields={contact.extra}
+              edits={otherEdits}
+              onChange={setOtherEdits}
+              inputClass={inputClass}
+            />
+          )}
 
           {message && (
             <p role="alert" className="mt-3 text-sm text-danger">
@@ -465,6 +519,83 @@ export function ContactEditor({
   )
 }
 
+/** A repeatable plain-text field: websites, organisation units. */
+function TextRows({
+  title,
+  addLabel,
+  removeLabel,
+  values,
+  onChange,
+  inputClass: className,
+  allowEmpty = false,
+}: {
+  title: string
+  addLabel: string
+  removeLabel: string
+  values: string[]
+  onChange: (values: string[]) => void
+  inputClass: string
+  allowEmpty?: boolean
+}) {
+  const rows = values.length === 0 && !allowEmpty ? [''] : values
+  return (
+    <div className="mt-4">
+      <h3 className="text-[0.7rem] font-medium uppercase tracking-wider text-muted">
+        {title}
+      </h3>
+      <div className="mt-1.5 space-y-2">
+        {rows.map((value, index) => (
+          <div key={index} className="flex items-center gap-2">
+            <input
+              value={value}
+              onChange={(event) =>
+                onChange(rows.map((row, position) =>
+                  position === index ? event.target.value : row))
+              }
+              className={`${className} flex-1`}
+            />
+            <button
+              type="button"
+              onClick={() =>
+                onChange(rows.filter((_, position) => position !== index))
+              }
+              aria-label={removeLabel}
+              className="touch-target shrink-0 rounded-lg border border-border2 p-2 text-muted2 hover:border-danger/30 hover:bg-danger/10 hover:text-danger"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => onChange([...rows, ''])}
+        className="mt-2 flex items-center gap-1.5 rounded-lg border border-dashed border-border2 px-3 py-1.5 text-xs text-muted hover:border-solid hover:bg-surface2 hover:text-text"
+      >
+        <Plus aria-hidden="true" className="h-3 w-3" />
+        {addLabel}
+      </button>
+    </div>
+  )
+}
+
+/** Compared on the values that are actually sent, so a blank row the person
+ *  never filled in is not a change. */
+function listChanged(mine: string[], theirs: string[]): boolean {
+  const clean = (values: string[]) =>
+    values.map((value) => value.trim()).filter(Boolean).join('\u001f')
+  return clean(mine) !== clean(theirs)
+}
+
+function addressesChanged(mine: AddressRow[], theirs: AddressRow[]): boolean {
+  const parts = (row: AddressRow) =>
+    [row.type, row.box, row.extended, row.street, row.city, row.region,
+     row.postal, row.country].map((part) => (part ?? '').trim()).join('\u001e')
+  const clean = (rows: AddressRow[]) =>
+    rows.map(parts).filter((row) => row.replace(/\u001e/g, '')).join('\u001f')
+  return clean(mine) !== clean(theirs)
+}
+
 function initialsOf(given: string, family: string): string {
   const letters = `${given.trim()[0] ?? ''}${family.trim()[0] ?? ''}`
   return letters.toUpperCase() || '?'
@@ -472,14 +603,6 @@ function initialsOf(given: string, family: string): string {
 
 const inputClass =
   'w-full rounded-xl border border-border2 bg-bg px-3 py-2.5 text-sm text-text placeholder:text-muted2 focus:border-accent'
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <h3 className="mb-2 mt-5 border-b border-border pb-1.5 text-[0.7rem] font-semibold uppercase tracking-wider text-muted2">
-      {children}
-    </h3>
-  )
-}
 
 function Field({
   label,

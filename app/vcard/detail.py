@@ -84,43 +84,40 @@ def card_extra_fields(vobj) -> List[dict]:
     """
     extra: List[dict] = []
 
-    def add(prop: str, label: str, value: str) -> None:
+    def add(prop: str, label: str, value: str, index: int = 0,
+            editable: bool = False) -> None:
         text = value.strip()
         if not text or len(extra) >= EXTRA_MAX_ENTRIES:
             return
         truncated = len(text) > EXTRA_VALUE_MAX
         if truncated:
             text = text[:EXTRA_VALUE_MAX].rstrip() + '…'
-        extra.append({'property': prop, 'label': label,
-                      'value': text, 'truncated': truncated})
+        extra.append({
+            'property': prop, 'label': label, 'value': text,
+            'truncated': truncated,
+            # Which instance of that property this is, so the editor can
+            # change or remove one of three X-FOO lines and leave the others.
+            'index': index,
+            # A component of a structured value is shown here but edited in
+            # its own field, so it is not offered as a line to delete.
+            'editable': editable and not truncated,
+        })
 
-    # Components of N and ORG that the editor does not expose.
-    try:
-        name_line = _first(vobj, 'n')
-        if name_line is not None:
-            for prop, attr, label in COMPONENT_PROPERTIES:
-                add(prop, label, flatten_value(getattr(name_line.value, attr, '')))
-    except Exception:
-        pass
-
-    try:
-        org = _first(vobj, 'org')
-        if org is not None:
-            units = org.value if isinstance(org.value, list) else [org.value]
-            if units and isinstance(units[0], list):
-                units = units[0]
-            for unit in units[1:]:
-                add('org.unit', 'Organisation unit', flatten_value(unit))
-    except Exception:
-        pass
+    # The components of N and ORG used to be listed here, because the editor
+    # had nowhere to show them. It has fields for all of them now, so listing
+    # them here as well would show each one twice.
 
     for name, lines in sorted(vobj.contents.items()):
         if name in DETAIL_SHOWN_PROPERTIES or name in DETAIL_BINARY_PROPERTIES:
             continue
         label = DETAIL_LABELS.get(name, name.upper())
-        for line in lines:
+        for position, line in enumerate(lines):
             try:
-                add(name, label, flatten_value(line.value))
+                # Only a plain text value is offered for editing: rewriting a
+                # structured or binary one from a single input would be a way
+                # to corrupt it, not a way to tidy it.
+                add(name, label, flatten_value(line.value), index=position,
+                    editable=isinstance(line.value, str))
             except Exception:
                 continue
 

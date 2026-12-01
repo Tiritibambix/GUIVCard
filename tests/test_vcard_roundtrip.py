@@ -659,14 +659,18 @@ def test_detail_sees_the_whole_card():
           extra_values(contact, 'X-CUSTOM-FIELD'))
 
     # Components of a structured value, which never appear as properties.
-    check('name prefix', extra_values(contact, 'Name prefix') == ['Dr.'],
+    # The components of N and ORG are read in their own right now that the
+    # editor has fields for them, so they are no longer one of the "other
+    # fields" it lists. Each must be in exactly one of the two places.
+    check('name prefix', contact['name_prefix'] == 'Dr.', contact['name_prefix'])
+    check('middle name', contact['name_middle'] == 'Marie', contact['name_middle'])
+    check('name suffix', contact['name_suffix'] == 'PhD', contact['name_suffix'])
+    check('organisation units', contact['org_units'] == ['R&D', 'Team 4'],
+          contact['org_units'])
+    check('name components not repeated under other fields',
+          extra_values(contact, 'Name prefix') == []
+          and extra_values(contact, 'Organisation unit') == [],
           extra_values(contact, 'Name prefix'))
-    check('middle name', extra_values(contact, 'Middle name') == ['Marie'],
-          extra_values(contact, 'Middle name'))
-    check('name suffix', extra_values(contact, 'Name suffix') == ['PhD'],
-          extra_values(contact, 'Name suffix'))
-    check('organisation units', extra_values(contact, 'Organisation unit') == ['R&D', 'Team 4'],
-          extra_values(contact, 'Organisation unit'))
 
 
 def test_detail_does_not_repeat_what_it_already_shows():

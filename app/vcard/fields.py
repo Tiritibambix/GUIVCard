@@ -52,6 +52,7 @@ def _set_text(vobj, name: str, value: str) -> None:
 # choosing "Work" in the UI does not quietly drop TYPE=PREF.
 MANAGED_EMAIL_TYPES = ('HOME', 'WORK', 'OTHER')
 MANAGED_TEL_TYPES = ('CELL', 'HOME', 'WORK', 'FAX', 'PAGER', 'OTHER')
+ADR_MANAGED_TYPES = ('HOME', 'WORK', 'OTHER')
 
 
 def read_type(line, managed: Tuple[str, ...]) -> str:
@@ -98,6 +99,96 @@ def _set_typed_list(vobj, name: str, entries: List[dict], managed: Tuple[str, ..
         vobj.remove(line)
 
 
+#: The seven components of ADR, in the order vCard stores them, mapped to the
+#: attribute names vobject uses.
+ADR_COMPONENTS = (
+    ('box', 'box'),
+    ('extended', 'extended'),
+    ('street', 'street'),
+    ('city', 'city'),
+    ('region', 'region'),
+    ('postal', 'code'),
+    ('country', 'country'),
+)
+
+#: Properties the editor owns outright. An "other field" edit may never touch
+#: one of these: that is the difference between tidying a card and being
+#: handed a way to rewrite its UID.
+OWNED_PROPERTIES = frozenset({
+    'version', 'prodid', 'uid', 'fn', 'n', 'org', 'email', 'tel', 'adr',
+    'url', 'bday', 'note', 'rev', 'photo', 'categories', 'kind',
+    'x-apple-omit-year', 'x-ablabel',
+    'member', 'x-addressbookserver-kind', 'x-addressbookserver-member',
+})
+
+
+def _set_addresses(vobj, entries) -> None:
+    """Apply every address, with all seven of its components.
+
+    Lines are reused in order, like e-mail addresses and phone numbers, so a
+    parameter the editor does not manage stays on the line it belongs to and a
+    removed row removes that address and no other.
+    """
+    kept = [entry for entry in entries
+            if any((entry.get(name) or '').strip() for name, _attr in ADR_COMPONENTS)]
+    existing = list(vobj.contents.get('adr', []))
+
+    for index, entry in enumerate(kept):
+        line = existing[index] if index < len(existing) else vobj.add('adr')
+        if not isinstance(line.value, vobject.vcard.Address):
+            line.value = vobject.vcard.Address()
+            line.isNative = True
+        for name, attribute in ADR_COMPONENTS:
+            setattr(line.value, attribute, (entry.get(name) or '').strip())
+        write_type(line, (entry.get('type') or '').upper(), ADR_MANAGED_TYPES)
+
+    for line in existing[len(kept):]:
+        vobj.remove(line)
+
+
+def _set_text_list(vobj, name: str, values) -> None:
+    """Apply a list of plain text values onto a repeatable property."""
+    kept = [str(value).strip() for value in values if str(value).strip()]
+    existing = list(vobj.contents.get(name, []))
+
+    for index, value in enumerate(kept):
+        line = existing[index] if index < len(existing) else vobj.add(name)
+        line.value = value
+
+    for line in existing[len(kept):]:
+        vobj.remove(line)
+
+
+def apply_extra_fields(vobj, entries) -> None:
+    """Change or remove a property the editor has no field of its own for.
+
+    Each entry names a property and which instance of it, so a card carrying
+    three X-FOO lines can have the middle one corrected and the others left.
+    A value of None removes that instance.
+
+    Properties the editor owns are refused rather than silently ignored: this
+    is a way to tidy a card, not a way to rewrite its identity.
+    """
+    by_property = {}
+    for entry in entries:
+        name = (entry.get('property') or '').strip().lower()
+        if not name or name in OWNED_PROPERTIES:
+            continue
+        by_property.setdefault(name, []).append(entry)
+
+    for name, changes in by_property.items():
+        lines = list(vobj.contents.get(name, []))
+        for change in changes:
+            index = change.get('index', 0)
+            if not isinstance(index, int) or not 0 <= index < len(lines):
+                continue
+            value = change.get('value')
+            if value is None:
+                vobj.remove(lines[index])
+            else:
+                lines[index].value = str(value)
+
+
 def apply_contact_fields(vobj, data: Dict) -> None:
     """Apply the editor's fields onto a parsed card, in place.
 
@@ -123,7 +214,9 @@ def apply_contact_fields(vobj, data: Dict) -> None:
     # N: only the family and given components are edited, so a prefix, suffix
     # or middle name already on the card is kept. Either component on its own
     # is enough of a reason to touch the line; neither leaves it untouched.
-    if 'FIRST_NAME' in data or 'LAST_NAME' in data:
+    if any(key in data for key in
+           ('FIRST_NAME', 'LAST_NAME', 'NAME_PREFIX', 'NAME_MIDDLE',
+            'NAME_SUFFIX')):
         name_line = _first(vobj, 'n')
         if name_line is None:
             name_line = vobj.add('n')
@@ -134,20 +227,32 @@ def apply_contact_fields(vobj, data: Dict) -> None:
             name_line.value.family = data['LAST_NAME'] or ''
         if 'FIRST_NAME' in data:
             name_line.value.given = data['FIRST_NAME'] or ''
+        # The three the form used to leave alone because it had nowhere to
+        # show them. They are editable now, and still untouched when absent.
+        if 'NAME_PREFIX' in data:
+            name_line.value.prefix = data['NAME_PREFIX'] or ''
+        if 'NAME_MIDDLE' in data:
+            name_line.value.additional = data['NAME_MIDDLE'] or ''
+        if 'NAME_SUFFIX' in data:
+            name_line.value.suffix = data['NAME_SUFFIX'] or ''
 
     # ORG is a list of organization and sub-unit components; only the first is
     # editable, so any sub-unit survives.
-    if 'ORG' in data:
-        org = data['ORG'] or ''
+    if 'ORG' in data or 'ORG_UNITS' in data:
         org_line = _first(vobj, 'org')
-        if org:
+        current = list(org_line.value) if (
+            org_line is not None and isinstance(org_line.value, list)) else []
+        name = data['ORG'] if 'ORG' in data else (current[0] if current else '')
+        units = (data['ORG_UNITS'] if 'ORG_UNITS' in data
+                 else current[1:]) or []
+        units = [str(unit).strip() for unit in units if str(unit).strip()]
+        components = [(name or '').strip()] + units
+
+        if any(components):
             if org_line is None:
                 org_line = vobj.add('org')
-            if isinstance(org_line.value, list) and org_line.value:
-                org_line.value[0] = org
-            else:
-                org_line.value = [org]
-                org_line.isNative = True
+            org_line.value = components
+            org_line.isNative = True
         elif org_line is not None:
             vobj.remove(org_line)
 
@@ -157,6 +262,8 @@ def apply_contact_fields(vobj, data: Dict) -> None:
         _set_typed_list(vobj, 'tel', data['TELS'] or [], MANAGED_TEL_TYPES)
     if 'URL' in data:
         _set_text(vobj, 'url', data['URL'] or '')
+    if 'URLS' in data:
+        _set_text_list(vobj, 'url', data['URLS'] or [])
 
     # A year-less birthday keeps the form the card already used, so a card
     # written by an Apple device stays readable to Apple devices. _set_text
@@ -196,6 +303,12 @@ def apply_contact_fields(vobj, data: Dict) -> None:
             adr_line.value.country = adr.get('country', '')
         elif adr_line is not None:
             vobj.remove(adr_line)
+
+    if 'ADDRESSES' in data:
+        _set_addresses(vobj, data['ADDRESSES'] or [])
+
+    if 'EXTRA' in data:
+        apply_extra_fields(vobj, data['EXTRA'] or [])
 
     if 'CATEGORIES' in data:
         apply_categories(vobj, data['CATEGORIES'] or [])

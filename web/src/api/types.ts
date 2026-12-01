@@ -118,6 +118,12 @@ export interface ExtraField {
   label: string
   value: string
   truncated: boolean
+  /** Which instance of that property this is, so one of three X-FOO lines
+   *  can be changed and the others left alone. */
+  index: number
+  /** Whether a single text input is a safe way to rewrite it. A structured
+   *  or binary value, or one shortened for display, is not. */
+  editable: boolean
 }
 
 export interface Contact {
@@ -128,8 +134,16 @@ export interface Contact {
   uid: string
   kind: 'individual' | 'group'
   display_name: string
-  name: { given: string; family: string }
+  name: {
+    given: string
+    family: string
+    prefix: string
+    middle: string
+    suffix: string
+  }
   org: string
+  /** The sub-units of ORG, after its first component. */
+  org_units: string[]
   emails: TypedValue[]
   phones: TypedValue[]
   addresses: Address[]
@@ -182,12 +196,26 @@ export interface Health {
 export interface ContactDraft {
   uid?: string
   display_name?: string
-  name?: { given?: string; family?: string }
+  name?: {
+    given?: string
+    family?: string
+    prefix?: string
+    middle?: string
+    suffix?: string
+  }
   org?: string
+  org_units?: string[]
   emails?: { value: string; type: string }[]
   phones?: { value: string; type: string }[]
   address?: { street?: string; city?: string; postal?: string; country?: string } | null
+  /** Every address, with every component. `address` above is the old
+   *  single-address shape and is still accepted. */
+  addresses?: Address[]
   url?: string
+  urls?: string[]
+  /** Changes to the properties the editor has no field of its own for. A
+   *  null value removes that instance. */
+  extra?: { property: string; index: number; value: string | null }[]
   /** `dd/mm/yyyy`, or `dd/mm` when the year is not known. */
   birthday?: string
   note?: string
