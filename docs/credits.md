@@ -16,11 +16,17 @@ relicensing this whole project, with the network-use clause that comes with it.
 So their work was read the way one reads a good building before designing
 another: for what it gets right and why.
 
-The dark palette in `web/src/styles/tokens.css` carries over their values:
-the blue-black page rather than a neutral one, the two surfaces above it, the
-cool grey text and the single emerald accent. Twelve colour values, written as
-our own tokens with our own names and our own light-theme intent — no
-stylesheet, class or component came with them.
+The dark palette in `web/src/styles/tokens.css` carries over their values.
+Eight of its thirteen tokens hold a number of theirs: the blue-black page and
+the surface above it, the cool grey text, the muted grey, the rule, the
+emerald accent, the darker emerald that can carry white text, and the red.
+The other five — the second surface, the second rule, the third grey, the
+success green and the amber — are ours, as are the names, the roles and the
+light-theme intent. No stylesheet, class or component came with them.
+
+Where a value is theirs, so is the reasoning behind it: their own comment
+explains that the darker emerald exists because the bright one cannot carry
+white text, which is why `--accent-strong` exists here too.
 
 Their test suites were also useful as a description of the vCard format's
 behaviour in the wild — Apple's year-less birthdays, grouped `X-ABLabel`

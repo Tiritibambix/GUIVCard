@@ -43,7 +43,8 @@ write matters as much as what the server stores.
 
 ## What the tests cover
 
-Around 330 Python tests and a dozen in the browser bundle. The ones worth
+375 Python tests, 18 of them against a real Radicale, and a dozen in the
+browser bundle. The ones worth
 naming:
 
 - **Preservation.** A save applies the editor's fields onto the card the

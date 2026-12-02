@@ -35,11 +35,21 @@ export const DATA_COLOURS = [
  * which is the only thing that makes the colour worth anything: it becomes
  * part of how they are recognised in a list. Two people sharing one is no
  * loss — the colour was never the identifier, the name beside it is.
+ *
+ * FNV-1a, 32-bit, which is a published algorithm in the public domain. Any
+ * spreading hash would do; naming a standard one is how this stays plainly
+ * ours rather than resembling whatever the nearest contacts application
+ * happens to do. Math.imul keeps the multiply at 32 bits, and the unsigned
+ * shift is what makes the index non-negative.
  */
+const FNV_OFFSET = 0x811c9dc5
+const FNV_PRIME = 0x01000193
+
 export function colourFor(seed: string): string {
-  let hash = 0
+  let hash = FNV_OFFSET
   for (let index = 0; index < seed.length; index += 1) {
-    hash = seed.charCodeAt(index) + ((hash << 5) - hash)
+    hash ^= seed.charCodeAt(index)
+    hash = Math.imul(hash, FNV_PRIME)
   }
-  return DATA_COLOURS[Math.abs(hash) % DATA_COLOURS.length]
+  return DATA_COLOURS[(hash >>> 0) % DATA_COLOURS.length]
 }
