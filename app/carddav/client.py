@@ -14,10 +14,28 @@ import logging
 from xml.etree import ElementTree
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from .. import config
 
 logger = logging.getLogger('guivcard.carddav')
+
+#: The connections to the CardDAV server, kept open and shared by the process.
+#:
+#: Each request to this application builds a fresh DavClient, and each used to
+#: build a fresh requests.Session with an empty pool of its own — so every
+#: call to the CardDAV server opened a new TCP connection and, over HTTPS, a
+#: new TLS handshake, a round trip or two to a remote server before the first
+#: byte of the request. One adapter mounted in every session lets them reuse
+#: what the last request left open.
+#:
+#: Sharing connections between accounts is safe here and would not be
+#: everywhere. Authentication travels on each request, never on the
+#: connection (no NTLM, no Negotiate), and the session, which is what keeps
+#: cookies, stays one per client: nothing one account receives can ride along
+#: on another's request. Sized for gunicorn's eight threads, with a little to
+#: spare.
+_SHARED_ADAPTER = HTTPAdapter(pool_connections=4, pool_maxsize=10)
 
 #: The namespaces every request and response in this application uses.
 NS = {
@@ -58,6 +76,8 @@ class DavClient:
         #: 'auto' is resolved on the first 401 and remembered from then on.
         self.auth_scheme = auth_scheme or config.CARDDAV_AUTH
         self._session = requests.Session()
+        self._session.mount('http://', _SHARED_ADAPTER)
+        self._session.mount('https://', _SHARED_ADAPTER)
         self._session.headers.update({'User-Agent': config.USER_AGENT})
         #: Counted so a test can assert how many calls an operation really made.
         self.request_count = 0

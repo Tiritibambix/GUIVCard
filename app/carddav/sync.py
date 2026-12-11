@@ -28,7 +28,7 @@ from ..vcard.parse import contact_from_text, iter_report_entries
 from ..vcard.sort import DEFAULT_SORT, sort_contacts
 from . import urls
 from .client import qname
-from .discovery import PROPFIND_CTAGS, ADDRESSBOOK_TYPE
+from .discovery import PROPFIND_CTAGS, PROPFIND_SYNC_TOKEN, ADDRESSBOOK_TYPE
 from .client import iter_responses, ok_props, parse_multistatus
 from .report import (
     report_addressbook_query,
@@ -108,6 +108,33 @@ class BookCache:
 
     def entry(self, filename: str) -> Optional[CardEntry]:
         return self.cards.get(filename)
+
+    def entry_for_read(self, client, filename: str) -> Optional[CardEntry]:
+        """One card, for showing, without asking the server unless it must.
+
+        Opening a contact used to check the book's ctag first, and Radicale
+        answers that by walking the whole collection: on a 600-card book every
+        click waited 165 ms or more for it, plus the round trip, before the
+        card appeared. A read does not need that. It does no harm by being a
+        few seconds old, because nothing is ever written without If-Match: a
+        save made from a stale view answers 409 and offers the merge, which is
+        what the merge is for. Nor does the view stay stale: the 30-second
+        poll notices a change, and the list reload that follows brings this
+        cache up to date.
+
+        Only two things still reach the server: a book never read, and a card
+        the cache has not heard of, which may have been made elsewhere since
+        it last looked. That second check keeps to the freshness window, so a
+        stream of requests for names that do not exist cannot become a stream
+        of requests to Radicale.
+        """
+        if not self.loaded:
+            self.refresh(client)
+        entry = self.entry(filename)
+        if entry is None:
+            self.refresh(client)
+            entry = self.entry(filename)
+        return entry
 
     def base_for(self, filename: str, etag: str) -> Optional[str]:
         """The text of a version we have seen, or None if it is too old."""
@@ -208,23 +235,49 @@ class BookCache:
             # data, so the next poll disagrees and re-reads: wasteful but
             # correct. Read after, it would leave a ctag newer than the data,
             # and the next poll would agree and serve a stale list for good.
-            if self.supports_ctag:
-                moved = self._ctag_moved(client)
-                if moved is False and self.loaded and not force:
-                    self.last_checked = time.time()
-                    return
+            #
+            # For the same reason it is only *recorded* once the cards are in.
+            # A refresh that fails half-way must leave the old ctag behind;
+            # otherwise the next check agrees with the server, and the cards
+            # that were never read are served as current until something else
+            # happens to change.
+            ctag = self._current_ctag(client) if self.supports_ctag else None
+            if ctag is not None and ctag == self.ctag and self.loaded and not force:
+                self.last_checked = time.time()
+                return
 
-            if self.loaded and self.supports_sync is not False and self.sync_token:
-                if self._apply_delta(client):
-                    self.last_checked = time.time()
-                    return
+            delta_possible = (self.loaded and self.supports_sync is not False
+                              and bool(self.sync_token))
+            if not (delta_possible and self._apply_delta(client)):
+                self._read_in_full(client)
 
-            logger.info("Reading %s in full", self.path)
-            self._ingest(report_addressbook_query(
-                client, urls.build_collection_url(self.path)))
-            self._seed_token(client)
+            if ctag is not None:
+                self.ctag = ctag
             self.last_checked = time.time()
 
+    def _read_in_full(self, client) -> None:
+        """Every card, with a sync token taken first so the next read is a delta.
+
+        The token comes before the cards for the same reason the ctag does. A
+        card changed between the two then turns up again in the next delta,
+        which costs one card fetched twice. Taken after, the change would be
+        covered by a token newer than the cards, and never fetched at all.
+
+        Once the server is known to speak sync-collection, the token is a
+        PROPFIND away. Until then it is obtained by the probe, which is what
+        finds out.
+        """
+        token = None
+        if self.supports_sync is True:
+            token = self._current_token(client)
+        if token is None and self.supports_sync is not False:
+            token = self._probe_token(client)
+
+        logger.info("Reading %s in full", self.path)
+        self._ingest(report_addressbook_query(
+            client, urls.build_collection_url(self.path)))
+        if token:
+            self.sync_token = token
 
     def _apply_delta(self, client) -> bool:
         """Fetch only what changed. False means read the collection in full.
@@ -284,29 +337,36 @@ class BookCache:
             self.cards[filename] = entry
             self.bytes_used += entry.size
 
-    def _seed_token(self, client) -> None:
-        """Ask for a token after a full read, so the next refresh can be a delta.
+    def _probe_token(self, client) -> Optional[str]:
+        """A token from a sync-collection with an empty one, and the verdict.
 
-        An empty token returns the whole collection as well, which is wasteful
-        here, but it is the only way to obtain one when PROPFIND did not report
-        it, and it happens once per cold book rather than once per request.
+        This is how a server's support for deltas is found out, once per book.
+        It is the expensive way to get a token — an empty token answers with
+        every card's href and ETag, only for them to be thrown away — which is
+        why it is not how a token is obtained afterwards.
         """
-        if self.supports_sync is False:
-            return
         answer = report_sync_collection(
             client, urls.build_collection_url(self.path), '')
         if answer is None:
             self.supports_sync = False
-            return
+            return None
         self.supports_sync = True
-        self.sync_token = answer[2] or None
+        return answer[2] or None
 
     def _is_fresh(self) -> bool:
         return (self.loaded
                 and time.time() - self.last_checked < config.FRESH_WINDOW_SECONDS)
 
-    def _ctag_moved(self, client) -> Optional[bool]:
-        """True, False, or None when the server does not report a ctag."""
+    def _current_ctag(self, client) -> Optional[str]:
+        """The book's ctag as the server has it now, or None if it will not say.
+
+        It used to read the sync token in the same request and store it on the
+        spot, which is what broke every delta: by the time the delta was asked
+        for, the token in hand was the server's newest, 'what changed since
+        now' was always nothing, and the guard against a half-working server
+        then read the whole book. One card edited on a phone cost a full read.
+        Our token now moves only when we have the cards it describes.
+        """
         response = client.propfind(urls.build_collection_url(self.path),
                                    PROPFIND_CTAGS, depth='0')
         if response.status_code != 207:
@@ -317,16 +377,26 @@ class BookCache:
                 continue
             node = props.get(qname('CS', 'getctag'))
             ctag = (node.text or '').strip() if node is not None else ''
-            token = props.get(qname('D', 'sync-token'))
-            if token is not None and token.text:
-                self.sync_token = token.text.strip()
             if not ctag:
                 self.supports_ctag = False
                 return None
-            if ctag == self.ctag:
-                return False
-            self.ctag = ctag
-            return True
+            return ctag
+        return None
+
+    def _current_token(self, client) -> Optional[str]:
+        """The book's sync token as the server has it now, or None."""
+        response = client.propfind(urls.build_collection_url(self.path),
+                                   PROPFIND_SYNC_TOKEN, depth='0')
+        if response.status_code != 207:
+            return None
+        for _href, element in iter_responses(parse_multistatus(response)):
+            props = ok_props(element)
+            if ADDRESSBOOK_TYPE not in _resource_types(props):
+                continue
+            node = props.get(qname('D', 'sync-token'))
+            if node is None or not (node.text or '').strip():
+                return None
+            return node.text.strip()
         return None
 
     # -- writing through ---------------------------------------------------
@@ -396,8 +466,11 @@ class CacheStore:
         with self._lock:
             cache = self._books.get(key)
             if cache is None:
+                # No ctag yet: one is recorded only alongside the cards it
+                # describes, and this cache has read none.
                 cache = BookCache(path=book.path, book_id=book.book_id,
-                                  ctag=book.ctag, sync_token=book.sync_token)
+                                  sync_token=book.sync_token,
+                                  supports_sync=book.supports_sync)
                 self._books[key] = cache
             self._books.move_to_end(key)
             return cache

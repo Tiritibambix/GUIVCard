@@ -204,15 +204,16 @@ def test_refreshing_looks_again(client):
     assert len(answer.get_json()['books']) == 2
 
 
-def test_the_sync_poll_reports_which_books_changed(client):
+def test_the_sync_poll_reports_each_books_current_ctag(client):
     authenticated(client)
     with dav():
         body = client.get('/api/sync').get_json()
-    changed = {entry['book_id']: entry['changed'] for entry in body['books']}
-    # "c1" became "c2", so that list is worth refetching. Work had no ctag at
-    # sign-in and has one now, which is also a reason to refetch.
-    assert changed[discovery.book_id_for('/alice/contacts/')] is True
-    assert changed[discovery.book_id_for('/alice/work/')] is True
+    ctags = {entry['book_id']: entry['ctag'] for entry in body['books']}
+    assert ctags[discovery.book_id_for('/alice/contacts/')] == '"c2"'
+    assert ctags[discovery.book_id_for('/alice/work/')] == '"w1"'
+    # No verdict: the ctag seen at sign-in is not what the interface is
+    # showing, and judging against it called every book changed for ever.
+    assert all('changed' not in entry for entry in body['books'])
 
 
 def test_a_book_whose_server_reports_no_ctag_is_reported_as_unknown(client):
@@ -226,7 +227,7 @@ def test_a_book_whose_server_reports_no_ctag_is_reported_as_unknown(client):
                  if e['book_id'] == discovery.book_id_for('/alice/contacts/'))
     # Unknown, not unchanged: the interface refetches rather than trusting a
     # server that cannot tell it anything.
-    assert entry['changed'] is None
+    assert entry['ctag'] is None
 
 
 # ---------------------------------------------------------------------------

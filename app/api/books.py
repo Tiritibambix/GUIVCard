@@ -154,17 +154,15 @@ def register(bp):
         """
         found = current_discovery()
         state = refresh_ctags(current_client(), found)
-        books = []
-        for book in found.books:
-            current = state.get(book.book_id) or {}
-            ctag = current.get('ctag')
-            books.append({
-                'book_id': book.book_id,
-                'ctag': ctag,
-                # True when this book is worth refetching. A server with no
-                # ctag at all reports None, and the interface refetches.
-                'changed': None if ctag is None else ctag != book.ctag,
-            })
+        # Only the ctags, and no verdict on them. This used to say whether
+        # each book had changed, by comparing with the ctag discovery saw at
+        # sign-in — which never moves. After the first edit anywhere, every
+        # poll called that book changed and the list was refetched every
+        # thirty seconds for the rest of the session. Only the interface knows
+        # which version of each list it is showing, so it compares.
+        books = [{'book_id': book.book_id,
+                  'ctag': (state.get(book.book_id) or {}).get('ctag')}
+                 for book in found.books]
         return jsonify({'books': books})
 
 

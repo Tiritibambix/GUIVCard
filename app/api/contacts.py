@@ -158,8 +158,9 @@ def register(bp):
         if book is None:
             return error('not_found', 'No such address book.')
 
-        cache.refresh(current_client())
-        entry = cache.entry(filename)
+        # Served from the cache without asking Radicale first: see
+        # entry_for_read for why a read can afford to, and a write cannot.
+        entry = cache.entry_for_read(current_client(), filename)
         if entry is None:
             return error('not_found', 'No such contact.')
         if entry.unreadable:
@@ -189,8 +190,7 @@ def register(bp):
         if book is None:
             return error('not_found', 'No such address book.')
 
-        cache.refresh(current_client())
-        entry = cache.entry(filename)
+        entry = cache.entry_for_read(current_client(), filename)
         if entry is None:
             return error('not_found', 'No such contact.')
 

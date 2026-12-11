@@ -9,7 +9,7 @@ Update it whenever something is verified, with the date and the versions used.
 
 | Server | Evidence | Limits |
 |---|---|---|
-| Radicale | **Verified.** `tests/integration/` runs the real application against a real Radicale on every CI run and gates the image. Checked on 2026-11-30 with Radicale 3.5.7 and Python 3.11. | Nothing is claimed about every version or configuration. |
+| Radicale | **Verified.** `tests/integration/` runs the real application against a real Radicale on every CI run and gates the image. Last checked on 2026-12-11 with Radicale 3.9.2 and Python 3.11. | Nothing is claimed about every version or configuration. |
 | Baïkal | **Not verified.** Expected to work: the application speaks RFC 6352, and Baïkal is the other common choice. | Discovery for an installation under a path has not been tried. Baïkal can serve a stored 4.0 card as 3.0. |
 | Xandikos | **Not verified.** | |
 | Nextcloud | **Not verified.** | Its groups are `CATEGORIES` per contact rather than group cards, so GUIVCard's group cards will not appear there as groups. Labels will. |
@@ -28,6 +28,8 @@ server:
 | Does it store `calendar-color` on an *address book*? | **Yes.** This was expected to be calendar-only; it is not, and the colour round-trips. |
 | Does it accept PROPPATCH of `displayname`? | Yes, and the collection's path is unchanged, so a rename costs no client its sync state. |
 | What does it do with a card it cannot parse? | It **skips it entirely** — see "Known gaps". |
+| What does a `getctag` or `sync-token` PROPFIND cost? | **A walk of the whole collection, each.** About 165 ms per property on a 600-card book, on a local disk, and it grows with the book. So GUIVCard asks for the ctag alone to find out whether anything changed, asks for the token only just before a full read, and never asks at all to open a contact. |
+| Does its built-in server keep connections open? | **No.** It answers HTTP/1.0 and closes each connection. GUIVCard keeps a shared pool of connections, which only pays off behind a reverse proxy speaking HTTP/1.1 — the usual HTTPS setup, and the one where a new connection costs a TLS handshake. |
 
 ## Synced clients
 
@@ -43,7 +45,7 @@ write matters as much as what the server stores.
 
 ## What the tests cover
 
-375 Python tests, 18 of them against a real Radicale, and a dozen in the
+386 Python tests, 18 of them against a real Radicale, and 16 in the
 browser bundle. The ones worth
 naming:
 
@@ -69,6 +71,11 @@ naming:
 - **URLs on a card** are linked only for `http(s)`, `mailto:` and `tel:`.
   `javascript:` is shown as text.
 - **Sorting** folds accents, so Élodie files under E.
+- **Cost, counted.** Opening a contact asks the server nothing. One card
+  changed elsewhere costs one card fetched, not the book — counted against
+  Radicale itself, since a fake that never reported a sync token on PROPFIND
+  is exactly what once hid a cache that re-read the whole book on every
+  change.
 
 ## Known gaps
 

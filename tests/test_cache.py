@@ -67,6 +67,15 @@ CTAG_BODY = ('<?xml version="1.0" encoding="utf-8"?>'
              '</D:response></D:multistatus>' % PATH)
 
 
+TOKEN_BODY = ('<?xml version="1.0" encoding="utf-8"?>'
+              '<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav">'
+              '<D:response><D:href>%s</D:href><D:propstat><D:prop>'
+              '<D:resourcetype><D:collection/><C:addressbook/></D:resourcetype>'
+              '%%s'
+              '</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>'
+              '</D:response></D:multistatus>' % PATH)
+
+
 class FakeResponse:
     def __init__(self, status_code, content):
         self.status_code = status_code
@@ -88,17 +97,30 @@ class ScriptedClient:
         #: server refuses sync-collection and the cache falls back to
         #: reading in full. The delta has its own tests.
         self.sync = sync
+        #: The server's sync token as it stands, which moves on every change.
+        self.current_token = '"sync-0"'
+        #: Ctag checks, which are what the ladder is about.
         self.propfinds = 0
+        #: Sync-token reads, which happen only before a full read.
+        self.token_checks = 0
         self.reports = 0
         self.syncs = 0
+        #: The body of every sync-collection asked, to see which token it sent.
+        self.sync_bodies = []
 
     def propfind(self, url, body, depth='0'):
+        if 'sync-token' in body:
+            self.token_checks += 1
+            token = ('<D:sync-token>%s</D:sync-token>' % self.current_token
+                     if self.sync else '')
+            return FakeResponse(207, (TOKEN_BODY % token).encode('utf-8'))
         self.propfinds += 1
         return FakeResponse(207, (CTAG_BODY % self.ctag).encode('utf-8'))
 
     def report(self, url, body, depth='1'):
         if 'sync-collection' in body:
             self.syncs += 1
+            self.sync_bodies.append(body)
             if not self.sync:
                 return FakeResponse(403, NO_SYNC.encode('utf-8'))
             return FakeResponse(207, sync_answer(self.cards, path=self.path))
@@ -123,7 +145,9 @@ def test_a_cold_cache_reads_the_ctag_then_the_cards():
     assert cache.loaded
     assert client.propfinds == 1
     assert client.reports == 1
-    # And one attempt to obtain a sync token, which this server refuses.
+    # Nothing is known about this server's deltas yet, so the token is
+    # sought by the probe rather than by PROPFIND — and the probe is refused.
+    assert client.token_checks == 0
     assert client.syncs == 1
     assert cache.supports_sync is False
     # Recorded, so the next poll has something to compare against.
@@ -146,6 +170,92 @@ def test_inside_the_freshness_window_nothing_is_asked_at_all():
     cache.refresh(client)
     cache.refresh(client)
     assert client.propfinds == 1
+
+
+def test_a_refresh_that_fails_half_way_keeps_the_old_ctag():
+    """Or the next check agrees with the server and the old cards stay for good."""
+    from app.carddav.client import DavError
+
+    client = ScriptedClient()
+    cache = fresh_cache()
+    cache.refresh(client)
+    assert cache.ctag == '"v1"'
+
+    class Broken(ScriptedClient):
+        def report(self, url, body, depth='1'):
+            if 'sync-collection' not in body:
+                raise DavError('Could not reach the CardDAV server.')
+            return super().report(url, body, depth)
+
+    broken = Broken(ctag='"v2"')
+    cache.last_checked = 0
+    try:
+        cache.refresh(broken)
+    except DavError:
+        pass
+    assert cache.ctag == '"v1"'
+
+    # So the next attempt still sees a change, and reads it.
+    client.ctag = '"v2"'
+    cache.refresh(client)
+    assert cache.ctag == '"v2"'
+    assert client.reports == 2
+
+
+# ---------------------------------------------------------------------------
+# Opening one card
+# ---------------------------------------------------------------------------
+
+def test_opening_a_card_asks_the_server_nothing():
+    """Not even the ctag, however long ago it was last checked.
+
+    Radicale answers a ctag check by walking the whole book, so a check on
+    every click was what made opening a contact slow. Nothing is written from
+    a read without If-Match, and the poll keeps the cache current.
+    """
+    client = ScriptedClient()
+    cache = fresh_cache()
+    cache.refresh(client)
+    asked = (client.propfinds, client.reports, client.syncs)
+
+    cache.last_checked = 0          # long past the freshness window
+    entry = cache.entry_for_read(client, 'c1.vcf')
+
+    assert entry is not None and entry.etag == '"e1"'
+    assert (client.propfinds, client.reports, client.syncs) == asked
+
+
+def test_a_card_the_cache_has_not_heard_of_earns_one_check():
+    """It may have been made elsewhere since the cache last looked."""
+    client = ScriptedClient()
+    cache = fresh_cache()
+    cache.refresh(client)
+
+    client.ctag = '"v2"'
+    client.cards = client.cards + (('new.vcf', '"n1"', card('n1', 'Hedy Lamarr')),)
+    cache.last_checked = 0
+    entry = cache.entry_for_read(client, 'new.vcf')
+
+    assert entry is not None and entry.etag == '"n1"'
+    assert client.propfinds == 2
+
+
+def test_a_missing_card_inside_the_window_costs_nothing():
+    """So asking for names that do not exist cannot flood the server."""
+    client = ScriptedClient()
+    cache = fresh_cache()
+    cache.refresh(client)
+    for _ in range(20):
+        assert cache.entry_for_read(client, 'nobody.vcf') is None
+    assert client.propfinds == 1
+
+
+def test_a_book_never_read_is_read_before_its_card_is_served():
+    client = ScriptedClient()
+    cache = fresh_cache()
+    entry = cache.entry_for_read(client, 'c1.vcf')
+    assert entry is not None
+    assert client.reports == 1
 
 
 def test_a_server_with_no_ctag_is_simply_read_each_time():

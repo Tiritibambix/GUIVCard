@@ -6,6 +6,9 @@ nothing errored. So a delta is only ever believed when it agrees with the ctag,
 and a token is only ever used when the server gave us one.
 """
 
+import re
+from xml.sax.saxutils import unescape
+
 import pytest
 
 from app.carddav.discovery import book_id_for
@@ -23,8 +26,33 @@ from tests.test_cache import (
 PATH = '/alice/contacts/'
 
 
+def collection_answer(ctag=None, token=None) -> bytes:
+    """A PROPFIND answer carrying whichever of the two properties were asked."""
+    props = ''
+    if ctag is not None:
+        props += '<CS:getctag>%s</CS:getctag>' % ctag
+    if token is not None:
+        props += '<D:sync-token>%s</D:sync-token>' % token
+    return ('<?xml version="1.0" encoding="utf-8"?>'
+            '<D:multistatus xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:carddav"'
+            ' xmlns:CS="http://calendarserver.org/ns/">'
+            '<D:response><D:href>%s</D:href><D:propstat><D:prop>'
+            '<D:resourcetype><D:collection/><C:addressbook/></D:resourcetype>%s'
+            '</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>'
+            '</D:response></D:multistatus>' % (PATH, props)).encode('utf-8')
+
+
 class SyncingClient:
-    """A server that speaks sync-collection, and counts what it was asked."""
+    """A server that speaks sync-collection, and counts what it was asked.
+
+    It answers a PROPFIND the way Radicale does: every property asked for,
+    the sync token included, and that token is always the server's newest.
+    An earlier version of this fake never reported a token on PROPFIND, and
+    that kindness is exactly what hid a cache that overwrote its own token
+    with the server's before asking what had changed since — so every delta
+    came back empty, and every change cost a full read, against Radicale and
+    nowhere else.
+    """
 
     def __init__(self, cards, ctag='"v1"', token='"s1"', removed=(),
                  refuse_token=False, empty_delta=False):
@@ -38,13 +66,19 @@ class SyncingClient:
         self.syncs = 0
         self.multigets = 0
         self.asked_for = []
+        #: The token each sync-collection was asked from ('' for the probe).
+        self.tokens_sent = []
 
     def propfind(self, url, body, depth='0'):
-        return FakeResponse(207, (CTAG_BODY % self.ctag).encode('utf-8'))
+        return FakeResponse(207, collection_answer(
+            ctag=self.ctag if 'getctag' in body else None,
+            token=self.token if 'sync-token' in body else None))
 
     def report(self, url, body, depth='1'):
         if 'sync-collection' in body:
             self.syncs += 1
+            sent = re.search(r'<D:sync-token>(.*?)</D:sync-token>', body)
+            self.tokens_sent.append(unescape(sent.group(1)) if sent else '')
             if self.refuse_token:
                 return FakeResponse(403, NO_SYNC.encode('utf-8'))
             cards = () if self.empty_delta else self.cards
@@ -123,6 +157,55 @@ def test_a_change_costs_a_delta_and_one_card_not_the_whole_book():
     assert cache.sync_token == '"s2"'
 
 
+def test_a_delta_asks_from_the_token_we_had_not_the_servers_newest():
+    """The rule a delta lives or dies by.
+
+    By the time anything is asked, the server's token has moved on with the
+    change. A delta from that newest token is 'what changed since now', which
+    is always nothing — and an empty delta beside a moved ctag is, rightly,
+    not believed, so the whole book is read again.
+    """
+    client = SyncingClient(TWO)
+    cache = fresh()
+    cache.refresh(client)
+    assert cache.sync_token == '"s1"'
+    queries_after_load = client.queries
+
+    client.ctag, client.token = '"v2"', '"s2"'
+    client.cards = (('c1.vcf', '"e1b"', card('c1', 'Ada Byron')),)
+    cache.last_checked = 0
+    cache.refresh(client)
+
+    assert client.tokens_sent[-1] == '"s1"'
+    assert client.queries == queries_after_load      # no full read
+    assert client.asked_for == [1]                   # one card fetched
+    assert cache.sync_token == '"s2"'
+
+
+def test_once_deltas_are_known_to_work_a_full_read_takes_its_token_cheaply():
+    """By PROPFIND, not by the probe, which answers with every card's href."""
+    client = SyncingClient(ONE)
+    cache = fresh()
+    cache.supports_sync = True
+    cache.refresh(client)
+    assert client.syncs == 0
+    assert cache.sync_token == '"s1"'
+
+
+def test_the_probe_is_made_before_the_cards_are_read():
+    """A token newer than the cards would cover a change never fetched."""
+    order = []
+
+    class Ordered(SyncingClient):
+        def report(self, url, body, depth='1'):
+            order.append('sync' if 'sync-collection' in body else 'cards')
+            return super().report(url, body, depth)
+
+    cache = fresh()
+    cache.refresh(Ordered(ONE))
+    assert order == ['sync', 'cards']
+
+
 def test_a_removal_reaches_the_cache():
     client = SyncingClient(TWO)
     cache = fresh()
@@ -186,12 +269,16 @@ def test_a_refused_token_falls_back_and_forgets_it():
 
     # Radicale prunes old tokens; this is normal rather than exceptional.
     client.refuse_token = True
-    client.ctag = '"v2"'
+    client.ctag, client.token = '"v2"', '"s9"'
     cache.last_checked = 0
     cache.refresh(client)
 
     assert client.queries == before + 1
-    assert cache.supports_sync is False
+    # The refused token is gone, replaced by the server's current one...
+    assert cache.sync_token == '"s9"'
+    # ...and a pruned token is not a server that cannot do deltas: the next
+    # change is a delta again, not a full read for the rest of the session.
+    assert cache.supports_sync is True
 
 
 def test_an_unchanged_ctag_still_costs_nothing_at_all():

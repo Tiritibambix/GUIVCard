@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'react'
 
 import { api } from '@/api/client'
+import type { SyncState } from '@/api/types'
 
 /** Notice a change made somewhere else, cheaply.
  *
  * One PROPFIND over the address book home returns every book's ctag, so
  * learning that nothing has changed costs a single request however many
  * thousand cards the account holds. Only the books whose ctag moved are then
- * refetched.
+ * refetched — and which ones moved is for the caller to say, by comparing
+ * with the version of each list it is showing. The server cannot know that.
  *
  * It stops while the tab is hidden: polling a page nobody is looking at is
  * load on someone's server for nothing, and the first poll on return catches
@@ -15,10 +17,12 @@ import { api } from '@/api/client'
  */
 const EVERY_MS = 30_000
 
-export function useBackgroundSync(onStale: (bookIds: string[]) => void): void {
+export function useBackgroundSync(
+  onPoll: (books: SyncState['books']) => void,
+): void {
   // Kept in a ref so changing the callback does not restart the timer.
-  const callback = useRef(onStale)
-  callback.current = onStale
+  const callback = useRef(onPoll)
+  callback.current = onPoll
 
   useEffect(() => {
     let stopped = false
@@ -28,12 +32,7 @@ export function useBackgroundSync(onStale: (bookIds: string[]) => void): void {
       if (stopped || document.hidden) return
       try {
         const state = await api.sync()
-        // null means the server reports no ctag at all, so there is no way to
-        // tell: refetching is the only honest answer.
-        const stale = state.books
-          .filter((book) => book.changed !== false)
-          .map((book) => book.book_id)
-        if (stale.length > 0 && !stopped) callback.current(stale)
+        if (!stopped) callback.current(state.books)
       } catch {
         // A failed poll is not worth reporting: the next one is 30 seconds
         // away, and anything the person actually does will say so properly.

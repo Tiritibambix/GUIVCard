@@ -34,22 +34,52 @@ export function Avatar({
   // A photo that fails to load falls back to initials rather than leaving a
   // broken image where a face should be.
   const [failed, setFailed] = useState(false)
+  const [sharp, setSharp] = useState(false)
 
   if (photoUrl && !failed) {
-    const source = thumbnail
-      ? `${photoUrl}${photoUrl.includes('?') ? '&' : '?'}size=thumb`
-      : photoUrl
+    const small = `${photoUrl}${photoUrl.includes('?') ? '&' : '?'}size=thumb`
+    const ring = 'rounded-full border-2 border-border2 object-cover'
+
+    if (thumbnail) {
+      return (
+        <img
+          src={small}
+          alt=""
+          // Lazily, so a long list does not fetch a hundred photos at once.
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className={`${SIZES[size]} shrink-0 ${ring}`}
+        />
+      )
+    }
+
+    // The large one, on the card. The list has already fetched the small
+    // version of this exact URL, and it is cached for good, so it is on
+    // screen the moment the card opens; the full photo takes its place once
+    // it has arrived, rather than leaving a gap where the face goes.
     return (
-      <img
-        src={source}
-        alt=""
-        // Lazily, so a long list does not fetch a hundred photos at once.
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className={`${SIZES[size]} shrink-0 rounded-full border-2 border-border2 object-cover`}
-      />
+      <span className={`${SIZES[size]} relative block shrink-0`}>
+        <img
+          src={small}
+          alt=""
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 h-full w-full ${ring}`}
+        />
+        <img
+          src={photoUrl}
+          alt=""
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onLoad={() => setSharp(true)}
+          onError={() => setFailed(true)}
+          className={`absolute inset-0 h-full w-full ${ring} transition-opacity duration-150 ${
+            sharp ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+      </span>
     )
   }
 

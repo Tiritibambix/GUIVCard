@@ -65,11 +65,20 @@ export function ContactsPage() {
   const [changeToken, setChangeToken] = useState(0)
   const noteChange = useCallback(() => setChangeToken((token) => token + 1), [])
 
-  // And after a change made somewhere else, which the poll notices.
+  // And after a change made somewhere else, which the poll notices. The
+  // comparison is with the list on screen, read when the poll answers: only
+  // this page knows which version of each book it is showing. A book whose
+  // server reports no ctag cannot be judged, so it is reloaded every time.
   useBackgroundSync(
     useCallback(
-      (stale: string[]) => {
-        if (stale.some((id) => visibleIds.includes(id))) noteChange()
+      (polled) => {
+        const shown = useContacts.getState().indexes
+        const stale = polled.some(
+          ({ book_id, ctag }) =>
+            visibleIds.includes(book_id) &&
+            (ctag === null || ctag !== shown[book_id]?.ctag),
+        )
+        if (stale) noteChange()
       },
       [visibleIds, noteChange],
     ),
@@ -278,6 +287,11 @@ export function ContactsPage() {
               key={`${selected.bookId}/${selected.filename}`}
               bookId={selected.bookId}
               filename={selected.filename}
+              // From the whole index rather than the filtered rows, so a card
+              // opened by a search that has since changed still has one.
+              preview={indexes[selected.bookId]?.contacts.find(
+                (row) => row.filename === selected.filename,
+              )}
               onBack={close}
               onChanged={noteChange}
             />

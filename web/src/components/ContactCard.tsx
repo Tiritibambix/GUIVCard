@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Cake,
@@ -17,9 +17,10 @@ import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { ApiError, api } from '@/api/client'
-import type { Contact, ExtraField, TypedValue } from '@/api/types'
+import type { Contact, ContactRow, ExtraField, TypedValue } from '@/api/types'
 import { addressLines, mailtoHref, telHref, webHref } from '@/lib/links'
 import { useBooks } from '@/state/books'
+import { forget, recall, remember } from '@/state/cardMemory'
 import { Avatar } from './Avatar'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ContactEditor } from './ContactEditor'
@@ -36,17 +37,29 @@ import { Failure } from './States'
 export function ContactCard({
   bookId,
   filename,
+  preview,
   onBack,
   onChanged,
 }: {
   bookId: string
   filename: string
+  /** The list's row for this contact, when there is one. It already holds
+   *  the name, the organisation and the photo, so the top of the card can be
+   *  drawn the moment it is clicked rather than after the request. */
+  preview?: ContactRow
   onBack: () => void
   /** Told when the card was saved or removed, so the list catches up. */
   onChanged: () => void
 }) {
   const { t } = useTranslation()
-  const [contact, setContact] = useState<Contact | null>(null)
+  // The ETag the list showed when this card was opened. The component is
+  // keyed by contact, so this is fixed for its lifetime.
+  const listedEtag = useRef(preview?.etag).current
+  // A card opened before, and unchanged since, is shown straight from memory:
+  // going back to a contact costs nothing at all, as it did on the old page.
+  const [contact, setContact] = useState<Contact | null>(() =>
+    recall(bookId, filename, listedEtag),
+  )
   const [error, setError] = useState<ApiError | null>(null)
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -58,12 +71,15 @@ export function ContactCard({
   const books = useBooks((state) => state.books)
 
   useEffect(() => {
+    // Already shown from memory, and the list says it has not changed since.
+    // A reload after a conflict always asks: that is the point of it.
+    if (reloadToken === 0 && recall(bookId, filename, listedEtag)) return
     let current = true
-    setContact(null)
     setError(null)
     api
       .contact(bookId, filename)
       .then((loaded) => {
+        remember(loaded)
         if (current) setContact(loaded)
       })
       .catch((failure: unknown) => {
@@ -72,7 +88,7 @@ export function ContactCard({
     return () => {
       current = false
     }
-  }, [bookId, filename, reloadToken])
+  }, [bookId, filename, listedEtag, reloadToken])
 
   const reload = useCallback(() => {
     setClash(null)
@@ -86,6 +102,7 @@ export function ContactCard({
     setDeleting(true)
     try {
       await api.deleteContact(contact.book_id, contact.filename, contact.etag)
+      forget(contact.book_id, contact.filename)
       setConfirming(false)
       onChanged()
       onBack()
@@ -105,7 +122,7 @@ export function ContactCard({
   }
 
   if (error) return <Failure error={error} />
-  if (!contact) return <CardSkeleton />
+  if (!contact) return <CardSkeleton preview={preview} onBack={onBack} />
 
   const book = books.find((item) => item.book_id === contact.book_id)
   const writable = book ? book.read_only !== true : true
@@ -217,6 +234,7 @@ export function ContactCard({
           contact={contact}
           onClose={() => setEditing(false)}
           onSaved={(saved) => {
+            remember(saved)
             setEditing(false)
             setContact(saved)
             onChanged()
@@ -498,16 +516,68 @@ function OtherFields({ fields }: { fields: ExtraField[] }) {
   )
 }
 
-function CardSkeleton() {
+/** What is shown while the card is on its way.
+ *
+ * With the list's row in hand, the top of the card is the real thing — the
+ * photo, the name, the organisation — and only the fields below wait. That is
+ * what makes a click feel answered at once, however far away the server is.
+ * Without a row (a link opened directly), the whole card is a placeholder.
+ */
+function CardSkeleton({
+  preview,
+  onBack,
+}: {
+  preview?: ContactRow
+  onBack: () => void
+}) {
+  const { t } = useTranslation()
   return (
-    <div className="md:pl-2" aria-busy="true">
-      <div className="flex items-center gap-4">
-        <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
-        <div className="flex-1 space-y-2">
-          <div className="skeleton h-5 w-48 rounded" />
-          <div className="skeleton h-3 w-32 rounded" />
+    <div className="pb-8 md:pl-2" aria-busy="true">
+      {preview ? (
+        <>
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-3 flex items-center gap-1.5 rounded-lg py-1 text-sm text-muted hover:text-text md:hidden"
+          >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+            {t('card.back')}
+          </button>
+          <div className="flex items-start gap-4">
+            <Avatar
+              name={preview.display_name}
+              initials={preview.initials}
+              photoUrl={preview.photo_url}
+              size="md"
+              thumbnail={false}
+            />
+            <div className="min-w-0 flex-1">
+              <h2 className="flex items-start gap-2 font-display text-2xl leading-tight text-text [overflow-wrap:anywhere]">
+                {preview.display_name}
+                {preview.favourite && (
+                  <Star
+                    aria-label={t('list.favourites')}
+                    className="mt-1.5 h-4 w-4 shrink-0 fill-current text-warn"
+                  />
+                )}
+              </h2>
+              {preview.org && (
+                <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
+                  {preview.org}
+                </p>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-4">
+          <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
+          <div className="flex-1 space-y-2">
+            <div className="skeleton h-5 w-48 rounded" />
+            <div className="skeleton h-3 w-32 rounded" />
+          </div>
         </div>
-      </div>
+      )}
       {/* The same shape the card will have, chip included, so the layout
           does not jump when the real fields arrive. */}
       <div className="mt-7 space-y-4">

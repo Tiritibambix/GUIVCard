@@ -436,6 +436,29 @@ def test_a_card_detail_carries_a_photo_descriptor_not_the_bytes(client):
     assert answer.get_json()['photo']['mime'] == 'image/jpeg'
 
 
+@pytest.mark.parametrize('suffix', ['', '/photo'])
+def test_opening_a_contact_does_not_wait_on_the_server(client, suffix):
+    """The click that used to cost a ctag check, and a walk of the whole book.
+
+    Asked long after the freshness window has passed, a card or its photo is
+    still served from the cache without a single upstream request.
+    """
+    from app.carddav import sync as sync_module
+
+    signed_in(client)
+    with dav_with(*DEFAULT_CARDS) as mocker:
+        client.get('/api/books/%s/contacts' % CONTACTS_BOOK)
+        for cache in sync_module.CACHE._books.values():
+            cache.last_checked = 0
+        before = len(mocker.request_history)
+        answer = client.get('/api/books/%s/contacts/c2.vcf%s'
+                            % (CONTACTS_BOOK, suffix))
+        upstream = mocker.request_history[before:]
+
+    assert answer.status_code == 200
+    assert [request.method for request in upstream] == []
+
+
 def test_a_missing_card_is_not_found(client):
     signed_in(client)
     with dav_with(*DEFAULT_CARDS):

@@ -167,7 +167,8 @@ export interface Contact {
 }
 
 export interface SyncState {
-  books: { book_id: string; ctag: string | null; changed: boolean | null }[]
+  /** Each book's ctag now. null when the server reports none. */
+  books: { book_id: string; ctag: string | null }[]
 }
 
 export interface Health {

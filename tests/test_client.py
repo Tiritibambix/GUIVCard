@@ -219,3 +219,17 @@ def test_move_sends_a_destination_and_refuses_to_overwrite(monkeypatch):
     assert seen['headers']['Destination'].endswith('/alice/b/c.vcf')
     assert seen['headers']['Overwrite'] == 'F'
     assert seen['headers']['If-Match'] == '"e1"'
+
+
+def test_clients_share_connections_but_never_cookies():
+    """One pool of open connections for the process; one cookie jar per client.
+
+    The pool is what spares every request a new TCP and TLS handshake. The
+    jar is what keeps anything one account receives off another's requests.
+    """
+    from app.carddav.client import DavClient
+
+    alice, bob = DavClient('alice', 'secret-a'), DavClient('bob', 'secret-b')
+    url = 'https://dav.example/alice/'
+    assert alice._session.get_adapter(url) is bob._session.get_adapter(url)
+    assert alice._session.cookies is not bob._session.cookies

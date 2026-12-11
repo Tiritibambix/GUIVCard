@@ -193,8 +193,14 @@ def test_a_write_without_if_match_reaches_the_server_not_at_all(
 # The delta
 # ---------------------------------------------------------------------------
 
-def test_one_card_changing_costs_one_card_fetched(client, session, radicale, dav):
-    """Asserted with a request counter, never with timing."""
+def test_one_card_changing_costs_one_card_fetched(client, session, radicale, dav,
+                                                monkeypatch):
+    """Asserted by counting what was asked, never with timing.
+
+    Until this counted, it passed against a cache that answered every change
+    by reading the whole book: it only checked the change arrived, and a full
+    read delivers that too.
+    """
     from app.carddav import sync as sync_module
 
     contacts(client, session)                 # warm
@@ -211,10 +217,27 @@ def test_one_card_changing_costs_one_card_fetched(client, session, radicale, dav
         headers={'Content-Type': 'text/vcard; charset=utf-8',
                  'If-Match': row['etag']})
 
+    full_reads, fetched = [], []
+    real_query, real_multiget = (sync_module.report_addressbook_query,
+                                 sync_module.report_multiget)
+
+    def counted_query(*args, **kwargs):
+        full_reads.append(1)
+        return real_query(*args, **kwargs)
+
+    def counted_multiget(client_, url, hrefs):
+        fetched.extend(hrefs)
+        return real_multiget(client_, url, hrefs)
+
+    monkeypatch.setattr(sync_module, 'report_addressbook_query', counted_query)
+    monkeypatch.setattr(sync_module, 'report_multiget', counted_multiget)
+
     cache.last_checked = 0
     after = contacts(client, session)
     found = next(r for r in after['contacts'] if r['uid'] == 'seed-3')
     assert 'changed out of band' in found['search']
+    assert full_reads == []
+    assert [href.rsplit('/', 1)[-1] for href in fetched] == [row['filename']]
 
 
 def test_a_removal_made_elsewhere_reaches_the_list(client, session, radicale, dav):

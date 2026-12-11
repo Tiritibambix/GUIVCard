@@ -68,11 +68,29 @@ PROPFIND_BOOKS = '''<?xml version="1.0" encoding="utf-8"?>
   </D:prop>
 </D:propfind>'''
 
+#: The cheap question: has anything in this book changed?
+#:
+#: The ctag alone. Radicale works out each of getctag and sync-token by
+#: walking the whole collection, so asking for both doubles the price of
+#: every check — on a 600-card book, 330 ms instead of 165. The token is only
+#: worth that price just before a full read, which asks PROPFIND_SYNC_TOKEN.
 PROPFIND_CTAGS = '''<?xml version="1.0" encoding="utf-8"?>
 <D:propfind xmlns:D="DAV:" xmlns:CS="http://calendarserver.org/ns/">
   <D:prop>
     <D:resourcetype/>
     <CS:getctag/>
+  </D:prop>
+</D:propfind>'''
+
+#: The collection's current sync token, taken just before a full read so the
+#: next refresh can ask for a delta from it (RFC 6578 section 4: the property
+#: is the same token sync-collection hands out). Far cheaper than the
+#: alternative, a sync-collection from an empty token, which answers with
+#: every card's href and ETag only to throw them away.
+PROPFIND_SYNC_TOKEN = '''<?xml version="1.0" encoding="utf-8"?>
+<D:propfind xmlns:D="DAV:">
+  <D:prop>
+    <D:resourcetype/>
     <D:sync-token/>
   </D:prop>
 </D:propfind>'''
@@ -419,7 +437,7 @@ def _single_book(client, root_path: str, principal_path: str,
 
 
 def refresh_ctags(client, discovery: Discovery) -> dict:
-    """One PROPFIND over the home set, returning book_id -> (ctag, sync_token).
+    """One PROPFIND over the home set, returning book_id -> {'ctag': ...}.
 
     This is the 30-second poll: every book's ctag in a single request, so the
     interface learns which lists to refetch without reading any of them.
@@ -446,6 +464,5 @@ def refresh_ctags(client, discovery: Discovery) -> dict:
             continue
         state[book_id_for(path)] = {
             'ctag': _text(props, qname('CS', 'getctag')) or None,
-            'sync_token': _text(props, qname('D', 'sync-token')) or None,
         }
     return state
