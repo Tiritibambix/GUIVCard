@@ -165,71 +165,33 @@ there never will be.
 
 ## Quick start with Docker
 
-**1. Copy [`docker-compose.yml`](docker-compose.yml)** from this repository. It
-is complete and every line is commented. All settings go in that one file:
-**no `.env` file is needed.**
-
-**2. Edit two values in it:**
-
-- `SECRET_KEY`: generate it once with
-  `python3 -c "import secrets; print(secrets.token_hex(32))"` and paste it in.
-  If you leave it empty, everyone is signed out at every restart.
-- `CARDDAV_URL`: where your address books are. See the table below.
-
-**3. Run:**
-
-```bash
-docker compose up -d
-```
-
-**4. Open** `http://YOUR_SERVER_IP:8190` and sign in with your Radicale
-username and password.
+1. Copy [`docker-compose.yml`](docker-compose.yml). No `.env` file is needed.
+2. Set `SECRET_KEY` and `CARDDAV_URL` in it.
+3. Run `docker compose up -d` and open `http://YOUR_SERVER_IP:8190`.
 
 ### Which address books will I see?
 
-Two settings decide it: `CARDDAV_URL` and `CARDDAV_SCOPE`. Find the row that
-matches what you want:
+| You want | Lines in `environment:` |
+|---|---|
+| Every address book of whoever signs in | `- CARDDAV_URL=https://dav.example.org/{username}/` |
+| Every address book of one account | `- CARDDAV_URL=https://dav.example.org/admin/` |
+| Exactly one address book | `- CARDDAV_URL=https://dav.example.org/admin/contacts/`<br>`- CARDDAV_SCOPE=single` |
 
-| You want to see… | `CARDDAV_URL` | `CARDDAV_SCOPE` |
-|---|---|---|
-| Every address book of whoever signs in | `https://dav.example.org/{username}/` | `discover` (the default) |
-| Every address book of one account | `https://dav.example.org/admin/` | `discover` (the default) |
-| **Exactly one address book** | `https://dav.example.org/admin/contacts/` | **`single`** |
+- Without `CARDDAV_SCOPE=single`, a URL naming one address book still shows
+  every address book of its account.
+- Write values **without quotes**: `CARDDAV_SCOPE="single"` passes the quotes
+  along, and GUIVCard ignores the value.
+- `contacts` is the folder name on the server, often a random id. Radicale's
+  web page (`https://<server>/.web/`) shows each address book's URL.
 
-The third row needs **both** settings. If you set only the address book's URL,
-GUIVCard goes up from it to its account and shows **every** address book of
-that account. That is what `discover` does, and it is the default.
-
-`contacts` in that URL is the address book's **folder name on the server**.
-It is not always the name your apps show. Address books created by DAVx⁵ or by
-Radicale's web page are often named with a random id, such as
-`/admin/3f2a9c1e-7d…/`. Radicale's web page (`https://<your server>/.web/`)
-shows the exact URL of each one.
-
-In `docker-compose.yml`, the third row looks like this:
-
-```yaml
-    environment:
-      SECRET_KEY: "your-64-hex-characters"
-      CARDDAV_URL: "https://dav.example.org/admin/contacts/"
-      CARDDAV_SCOPE: "single"
-```
-
-**To check that the settings were applied**, run `docker compose logs app`
-and look for this line:
-
-```
-GUIVCard starting. CardDAV scope=single auth=auto timeout=60s
-```
+Check with `docker compose logs app`: the startup line shows `scope=single`.
 
 ---
 
 ## Environment variables
 
-Set them in the `environment:` section of `docker-compose.yml`. Docker gives
-the container only the variables listed there. A variable set only in a `.env`
-file never reaches GUIVCard unless `docker-compose.yml` names it, for example
-`CARDDAV_SCOPE: "${CARDDAV_SCOPE}"`.
+Set them in the `environment:` section of `docker-compose.yml`, as
+`- NAME=value`, without quotes.
 
 | Variable         | Required | Description                                                                                                  |
 |------------------|----------|--------------------------------------------------------------------------------------------------------------|

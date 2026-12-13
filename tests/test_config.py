@@ -33,7 +33,7 @@ def test_the_example_key_from_docker_compose_is_never_used(reload_config, caplog
 def test_the_example_key_is_the_one_docker_compose_ships():
     from pathlib import Path
     compose = Path(__file__).resolve().parent.parent / 'docker-compose.yml'
-    assert 'SECRET_KEY: "%s"' % config.EXAMPLE_SECRET_KEY in compose.read_text(encoding='utf-8')
+    assert '- SECRET_KEY=%s\n' % config.EXAMPLE_SECRET_KEY in compose.read_text(encoding='utf-8')
 
 
 def test_a_key_of_ones_own_is_kept(reload_config):
