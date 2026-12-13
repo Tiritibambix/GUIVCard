@@ -1,29 +1,109 @@
+# GUIVCard: a complete, working docker-compose.yml.
+#
+# Every setting is written in this file. No .env file is needed: replace the
+# example values below with your own, then run
+#
+#     docker compose up -d
+#
+# (A .env file is optional. To use one, write a value as "${SECRET_KEY}" here
+# and put SECRET_KEY=... in .env. This file does not use one.)
+#
+# One rule of Compose: write a "$" in a value as "$$". None of the values
+# below needs one. "{username}" has no "$", so Compose passes it through as is.
+
 services:
   app:
     image: tiritibambix/guivcard:latest
+    restart: unless-stopped
     ports:
+      # Port 8190 on the host goes to port 5000 in the container.
+      # Change only the left-hand number.
       - "8190:5000"
+
     environment:
-      # Flask secret key — generate with: python3 -c "import secrets; print(secrets.token_hex(32))"
-      - SECRET_KEY=${SECRET_KEY}
-      # The account's CardDAV root. {username} is substituted with the
-      # signed-in account, and every address book under it is discovered:
-      #   http://radicale:5232/{username}/
-      # A URL naming one collection still works; see
-      # docs/migration-carddav-url.md, or set CARDDAV_SCOPE=single to pin it.
-      - CARDDAV_URL=${CARDDAV_URL}
+      # ------------------------------------------------------------------
+      # REQUIRED
+      # ------------------------------------------------------------------
+
+      # Signs the session cookie. Generate it ONCE and keep it:
+      #     python3 -c "import secrets; print(secrets.token_hex(32))"
+      # If it is missing or empty, GUIVCard draws a random key at every
+      # start, and everyone is signed out each time the container restarts.
+      SECRET_KEY: "replace-with-the-64-hex-characters-generated-above"
+
+      # Where your address books are. Use ONE of these three forms.
+      #
+      # A. Every address book of whoever signs in (the default).
+      #    GUIVCard replaces {username} with the account that signs in,
+      #    so one GUIVCard serves every Radicale account:
+      CARDDAV_URL: "https://dav.example.org/{username}/"
+      #
+      # B. Every address book of one fixed account:
+      #    CARDDAV_URL: "https://dav.example.org/admin/"
+      #
+      # C. Exactly one address book. Give that address book's URL AND set
+      #    CARDDAV_SCOPE to "single" below. If you leave CARDDAV_SCOPE at
+      #    "discover", GUIVCard goes up from that address book to its account
+      #    and shows every address book the account has.
+      #    CARDDAV_URL: "https://dav.example.org/admin/contacts/"
+      #    CARDDAV_SCOPE: "single"
+      #
+      #    The last part of the URL is the address book's folder name on the
+      #    server. It is not always the name your apps show. An address book
+      #    created by DAVx5 or by Radicale's web page is often named with a
+      #    random id, such as /admin/3f2a9c1e-7d.../. Radicale's web page
+      #    (https://<your server>/.web/) shows the exact URL of each one.
+
+      # ------------------------------------------------------------------
+      # OPTIONAL. The values shown are the defaults.
+      # ------------------------------------------------------------------
+
+      # "discover": show every address book of the account CARDDAV_URL points to.
+      # "single":   show only the address book CARDDAV_URL names (form C).
+      #             Creating and deleting address books is then refused.
+      CARDDAV_SCOPE: "discover"
+
+      # Set to "true" when people open GUIVCard over HTTPS (behind Caddy,
+      # nginx, Traefik...). The session cookie is then sent only over HTTPS,
+      # and HSTS is sent too. Keep "false" for plain http://IP:8190, or
+      # signing in will fail.
+      SECURE_COOKIES: "false"
+
+      # How GUIVCard signs in to the CardDAV server. "auto" sends HTTP Basic
+      # and switches to a bearer token if the server asks for one. "basic"
+      # or "bearer" skips that check. Radicale uses Basic.
+      CARDDAV_AUTH: "auto"
+
+      # Seconds to wait for the CardDAV server before giving up.
+      CARDDAV_TIMEOUT: "60"
+
+      # The label (a CATEGORIES value) that marks a starred contact. Your
+      # phone shows favourites as an ordinary label.
+      FAVOURITE_CATEGORY: "Favorites"
+
+      # Memory for cached contacts, in MB, shared by all accounts.
+      CARD_CACHE_MB: "128"
+
+      # Largest upload accepted (imports, photos), in MB.
+      MAX_CONTENT_LENGTH_MB: "16"
+
     healthcheck:
-      # Unauthenticated and makes no upstream call, so a CardDAV
-      # server that is down does not get this container restarted.
+      # This check only asks whether GUIVCard is running. It never calls the
+      # CardDAV server, so if that server is down, Docker does not restart
+      # GUIVCard over and over.
       test: ["CMD", "curl", "-f", "http://localhost:5000/api/health/live"]
       interval: 30s
       timeout: 10s
       retries: 3
-    restart: unless-stopped
 
-# Setup (.env):
-#   SECRET_KEY=<generated value>
-#   CARDDAV_URL=http://radicale:5232/{username}/
+# To check that your settings were applied:
 #
-# Authentication is verified directly against the Radicale server.
-# Each user only accesses their own collection.
+#     docker compose logs app
+#
+# Look for a line like this one:
+#
+#     GUIVCard starting. CardDAV scope=single auth=auto timeout=60s
+#
+# If you see "SECRET_KEY not set" or "SECRET_KEY is still the example value",
+# replace SECRET_KEY with a key you generated. GUIVCard ignores the example
+# value, because it is public.

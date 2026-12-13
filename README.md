@@ -165,37 +165,82 @@ there never will be.
 
 ## Quick start with Docker
 
-**1. Create a `.env` file:**
+**1. Copy [`docker-compose.yml`](docker-compose.yml)** from this repository. It
+is complete and every line is commented. All settings go in that one file:
+**no `.env` file is needed.**
 
-```env
-SECRET_KEY=<generate with: python3 -c "import secrets; print(secrets.token_hex(32))">
-CARDDAV_URL=http://radicale:5232/{username}/
-```
+**2. Edit two values in it:**
 
-`{username}` is replaced at login time with the authenticated user's username.  
-For a single-user setup, point it at that account's root: `http://radicale:5232/admin/`. To pin exactly one collection, name it and set `CARDDAV_SCOPE=single` — see [the migration note](docs/migration-carddav-url.md).
+- `SECRET_KEY`: generate it once with
+  `python3 -c "import secrets; print(secrets.token_hex(32))"` and paste it in.
+  If you leave it empty, everyone is signed out at every restart.
+- `CARDDAV_URL`: where your address books are. See the table below.
 
-**2. Run:**
+**3. Run:**
 
 ```bash
 docker compose up -d
 ```
 
-**3. Open** `http://YOUR_SERVER_IP:8190` and sign in with your Radicale credentials.
+**4. Open** `http://YOUR_SERVER_IP:8190` and sign in with your Radicale
+username and password.
+
+### Which address books will I see?
+
+Two settings decide it: `CARDDAV_URL` and `CARDDAV_SCOPE`. Find the row that
+matches what you want:
+
+| You want to see… | `CARDDAV_URL` | `CARDDAV_SCOPE` |
+|---|---|---|
+| Every address book of whoever signs in | `https://dav.example.org/{username}/` | `discover` (the default) |
+| Every address book of one account | `https://dav.example.org/admin/` | `discover` (the default) |
+| **Exactly one address book** | `https://dav.example.org/admin/contacts/` | **`single`** |
+
+The third row needs **both** settings. If you set only the address book's URL,
+GUIVCard goes up from it to its account and shows **every** address book of
+that account. That is what `discover` does, and it is the default.
+
+`contacts` in that URL is the address book's **folder name on the server**.
+It is not always the name your apps show. Address books created by DAVx⁵ or by
+Radicale's web page are often named with a random id, such as
+`/admin/3f2a9c1e-7d…/`. Radicale's web page (`https://<your server>/.web/`)
+shows the exact URL of each one.
+
+In `docker-compose.yml`, the third row looks like this:
+
+```yaml
+    environment:
+      SECRET_KEY: "your-64-hex-characters"
+      CARDDAV_URL: "https://dav.example.org/admin/contacts/"
+      CARDDAV_SCOPE: "single"
+```
+
+**To check that the settings were applied**, run `docker compose logs app`
+and look for this line:
+
+```
+GUIVCard starting. CardDAV scope=single auth=auto timeout=60s
+```
 
 ---
 
 ## Environment variables
 
+Set them in the `environment:` section of `docker-compose.yml`. Docker gives
+the container only the variables listed there. A variable set only in a `.env`
+file never reaches GUIVCard unless `docker-compose.yml` names it, for example
+`CARDDAV_SCOPE: "${CARDDAV_SCOPE}"`.
+
 | Variable         | Required | Description                                                                                                  |
 |------------------|----------|--------------------------------------------------------------------------------------------------------------|
 | `SECRET_KEY`     | Yes      | Flask session signing key. Generate once and keep stable across restarts.                                    |
-| `CARDDAV_URL`    | Yes      | The account's CardDAV **root**, e.g. `http://radicale:5232/{username}/`. The `{username}` placeholder is substituted with the signed-in account. A URL naming a single collection still works — see [the migration note](docs/migration-carddav-url.md). |
-| `CARDDAV_SCOPE`  | No       | `discover` (default) lists every address book the account has. `single` pins exactly the collection `CARDDAV_URL` names, which is how GUIVCard 2.x behaved. |
+| `CARDDAV_URL`    | Yes      | Where your address books are, e.g. `https://dav.example.org/{username}/`. GUIVCard replaces `{username}` with the account that signs in. See [Which address books will I see?](#which-address-books-will-i-see) |
+| `CARDDAV_SCOPE`  | No       | `discover` (default): every address book of the account, **even if `CARDDAV_URL` names one address book**. `single`: only the address book `CARDDAV_URL` names, as in GUIVCard 2.x; creating and deleting address books is then refused. |
 | `CARDDAV_AUTH`   | No       | `auto` (default) sends HTTP Basic and reads `WWW-Authenticate` on a 401 before trying a bearer token. Set `basic` or `bearer` to skip the probe. |
 | `CARDDAV_TIMEOUT`| No       | Seconds to wait for the CardDAV server. Default 60. |
 | `FAVOURITE_CATEGORY` | No   | The `CATEGORIES` value a starred contact carries. Default `Favorites`, so a favourite reaches your other clients as a visible label rather than a private extension they might strip. |
 | `CARD_CACHE_MB`  | No       | Bound on the in-process cache of parsed cards. Default 128. |
+| `MAX_CONTENT_LENGTH_MB` | No | Largest upload accepted (imports, photos), in MB. Default 16. |
 | `SECURE_COOKIES` | No       | Set to `true` to mark the session cookie `Secure` and send HSTS. Turn it on behind an HTTPS reverse proxy; leave it off for the plain-HTTP quick start, or sign-in will not work. |
 
 ## Documentation
@@ -209,25 +254,8 @@ docker compose up -d
 
 ## Docker Compose example
 
-```yaml
-services:
-  app:
-    image: tiritibambix/guivcard:latest
-    ports:
-      - "8190:5000"
-    environment:
-      # Flask secret key — generate with: python3 -c "import secrets; print(secrets.token_hex(32))"
-      - SECRET_KEY=${SECRET_KEY}
-      # CardDAV URL. Use {username} placeholder for multi-user setups:
-      # Or a fixed collection (single-user):
-      - CARDDAV_URL=${CARDDAV_URL}
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5000/login"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-    restart: unless-stopped
-```
+The complete file, with every setting explained, is
+[`docker-compose.yml`](docker-compose.yml) at the root of this repository.
 
 ---
 
@@ -280,14 +308,17 @@ cd web && npm run type-check && npm test && npm run i18n:check
 
 ## Health check
 
-The app exposes a `/health` endpoint that verifies connectivity to your CardDAV server.
+Two endpoints, which answer two different questions:
 
-Access it from the UI via the **Status** link in the navigation bar. It displays:
-- CardDAV server URL
-- HTTP status code returned by the server
-- A success or error message
-
-This is useful for diagnosing connection issues between GUIVCard and Radicale.
+- `GET /api/health/live` asks whether the container is running. It needs no
+  sign-in and never calls the CardDAV server. This is what the Docker
+  healthcheck uses, so a CardDAV server that is down does not get GUIVCard
+  restarted over and over.
+- `GET /api/health` asks whether the signed-in account can reach its
+  address books. Open it in the browser while signed in. It shows the scope in
+  use (`discover` or `single`), the paths discovery found, how many address
+  books it found, the error if any, and what the contact cache is using. Credentials
+  never appear in it.
 
 ---
 

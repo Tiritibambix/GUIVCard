@@ -33,10 +33,18 @@ That pins it: one book in the sidebar, and creating or deleting an address book
 is refused. This is also the escape hatch if discovery misbehaves against your
 server — it needs nothing from the server beyond what GUIVCard 2.x needed.
 
+In `docker-compose.yml`:
+
+```yaml
+    environment:
+      CARDDAV_URL: "http://radicale:5232/{username}/contacts/"
+      CARDDAV_SCOPE: "single"
 ```
-CARDDAV_URL=http://radicale:5232/{username}/contacts/
-CARDDAV_SCOPE=single
-```
+
+Both lines must be in the `environment:` section. Docker passes the container
+only the variables listed there, so a `CARDDAV_SCOPE` set only in a `.env`
+file is ignored. To check it was applied, `docker compose logs app` must show
+`CardDAV scope=single`.
 
 ## What discovery asks for, and what it does without
 

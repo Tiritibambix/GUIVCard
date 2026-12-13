@@ -50,8 +50,14 @@ def _choice(name: str, allowed: tuple, default: str) -> str:
 # Flask
 # ---------------------------------------------------------------------------
 
-SECRET_KEY = os.environ.get('SECRET_KEY')
-SECRET_KEY_IS_EPHEMERAL = not SECRET_KEY
+#: The example value docker-compose.yml ships with. It is public, so a
+#: deployment that kept it would sign its cookies with a key anyone can read;
+#: it is treated as no key at all, and the log says so.
+EXAMPLE_SECRET_KEY = 'replace-with-the-64-hex-characters-generated-above'
+
+SECRET_KEY = (os.environ.get('SECRET_KEY') or '').strip()
+SECRET_KEY_IS_EXAMPLE = SECRET_KEY == EXAMPLE_SECRET_KEY
+SECRET_KEY_IS_EPHEMERAL = not SECRET_KEY or SECRET_KEY_IS_EXAMPLE
 if SECRET_KEY_IS_EPHEMERAL:
     SECRET_KEY = secrets.token_hex(32)
 
@@ -144,7 +150,11 @@ def is_configured() -> bool:
 
 def log_startup() -> None:
     """Say what was configured, without ever naming a credential."""
-    if SECRET_KEY_IS_EPHEMERAL:
+    if SECRET_KEY_IS_EXAMPLE:
+        logger.warning("SECRET_KEY is still the example value from "
+                       "docker-compose.yml — ignoring it and generating an "
+                       "ephemeral key. Sessions will be lost on restart.")
+    elif SECRET_KEY_IS_EPHEMERAL:
         logger.warning("SECRET_KEY not set — generating ephemeral key. "
                        "Sessions will be lost on restart.")
     if not is_configured():
