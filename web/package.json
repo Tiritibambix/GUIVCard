@@ -18,7 +18,7 @@
     "@fontsource/dm-sans": "^5.1.0",
     "@fontsource/dm-serif-display": "^5.1.0",
     "i18next": "^24.2.0",
-    "lucide-react": "^0.469.0",
+    "lucide-react": "^1.89.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-easy-crop": "^5.5.7",
