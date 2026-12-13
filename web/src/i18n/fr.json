@@ -86,6 +86,8 @@
     "unknown": "Quelque chose a échoué."
   },
   "card": {
+    "star": "Ajouter aux favoris",
+    "unstar": "Retirer des favoris",
     "back": "Retour à la liste",
     "email": "E-mail",
     "phone": "Téléphone",

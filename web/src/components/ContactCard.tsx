@@ -52,14 +52,19 @@ export function ContactCard({
   onChanged: () => void
 }) {
   const { t } = useTranslation()
-  // The ETag the list showed when this card was opened. The component is
-  // keyed by contact, so this is fixed for its lifetime.
-  const listedEtag = useRef(preview?.etag).current
+  // The version the list shows. It moves whenever the card changes, here or
+  // anywhere else (a star from the list, an edit on a phone), and the card
+  // follows it.
+  const listedEtag = preview?.etag
   // A card opened before, and unchanged since, is shown straight from memory:
   // going back to a contact costs nothing at all, as it did on the old page.
   const [contact, setContact] = useState<Contact | null>(() =>
     recall(bookId, filename, listedEtag),
   )
+  const shownEtag = useRef<string | undefined>(undefined)
+  shownEtag.current = contact?.etag
+  /** The last reload that has been answered. */
+  const answeredReload = useRef(0)
   const [error, setError] = useState<ApiError | null>(null)
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -68,19 +73,32 @@ export function ContactCard({
    *  the editor behind it keeps what was typed until then. */
   const [clash, setClash] = useState<ApiError | null>(null)
   const [reloadToken, setReloadToken] = useState(0)
+  const [starring, setStarring] = useState(false)
   const books = useBooks((state) => state.books)
 
   useEffect(() => {
-    // Already shown from memory, and the list says it has not changed since.
+    // Never swapped under the editor: what was typed stays, and a save made
+    // against the old version is answered with a conflict, as it should be.
+    if (editing) return
     // A reload after a conflict always asks: that is the point of it.
-    if (reloadToken === 0 && recall(bookId, filename, listedEtag)) return
+    if (reloadToken === answeredReload.current) {
+      if (listedEtag && shownEtag.current === listedEtag) return
+      const known = recall(bookId, filename, listedEtag)
+      if (known) {
+        setContact(known)
+        return
+      }
+    }
     let current = true
     setError(null)
     api
       .contact(bookId, filename)
       .then((loaded) => {
         remember(loaded)
-        if (current) setContact(loaded)
+        if (current) {
+          answeredReload.current = reloadToken
+          setContact(loaded)
+        }
       })
       .catch((failure: unknown) => {
         if (current) setError(failure instanceof ApiError ? failure : null)
@@ -88,7 +106,7 @@ export function ContactCard({
     return () => {
       current = false
     }
-  }, [bookId, filename, listedEtag, reloadToken])
+  }, [bookId, filename, listedEtag, reloadToken, editing])
 
   const reload = useCallback(() => {
     setClash(null)
@@ -118,6 +136,30 @@ export function ContactCard({
       setClash(problem)
     } finally {
       setDeleting(false)
+    }
+  }
+
+  /** A star is a write like any other: it carries the card's ETag, and a
+   *  lost race shows the same banner as a save would. */
+  async function toggleFavourite(current: Contact) {
+    setStarring(true)
+    try {
+      const wanted = !current.favourite
+      const answer = await api.setFavourite(
+        current.book_id, current.filename, wanted, current.etag,
+      )
+      const updated = { ...current, ...answer, favourite: wanted }
+      if (!updated.etag) {
+        reload()
+      } else {
+        remember(updated)
+        setContact(updated)
+      }
+      onChanged()
+    } catch (failure) {
+      if (failure instanceof ApiError) setClash(failure)
+    } finally {
+      setStarring(false)
     }
   }
 
@@ -186,7 +228,7 @@ export function ContactCard({
         <div className="min-w-0 flex-1">
           <h2 className="flex items-start gap-2 font-display text-2xl leading-tight text-text [overflow-wrap:anywhere]">
             {contact.display_name}
-            {contact.favourite && (
+            {contact.favourite && !writable && (
               <Star
                 aria-label={t('list.favourites')}
                 className="mt-1.5 h-4 w-4 shrink-0 fill-current text-warn"
@@ -207,6 +249,21 @@ export function ContactCard({
 
         {writable && (
           <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              onClick={() => void toggleFavourite(contact)}
+              disabled={starring}
+              aria-pressed={contact.favourite}
+              aria-label={t(contact.favourite ? 'card.unstar' : 'card.star')}
+              title={t(contact.favourite ? 'card.unstar' : 'card.star')}
+              className={`touch-target rounded-lg border p-2 disabled:opacity-60 ${
+                contact.favourite
+                  ? 'border-warn/30 bg-warn/10 text-warn hover:bg-warn/15'
+                  : 'border-border2 text-muted hover:bg-surface2 hover:text-text'
+              }`}
+            >
+              <Star className={`h-4 w-4 ${contact.favourite ? 'fill-current' : ''}`} />
+            </button>
             <button
               type="button"
               onClick={() => setEditing(true)}

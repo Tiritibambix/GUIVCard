@@ -86,6 +86,8 @@
     "unknown": "Something went wrong."
   },
   "card": {
+    "star": "Add to favourites",
+    "unstar": "Remove from favourites",
     "back": "Back to the list",
     "email": "E-mail",
     "phone": "Phone",

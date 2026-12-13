@@ -75,10 +75,12 @@ export function ContactRow({
         onClick={onToggleFavourite}
         disabled={!canWrite}
         aria-pressed={row.favourite}
-        aria-label={t('list.favourites')}
-        title={t('list.favourites')}
+        aria-label={t(row.favourite ? 'card.unstar' : 'card.star')}
+        title={t(row.favourite ? 'card.unstar' : 'card.star')}
+        // An empty star stays visible, faintly: a touch screen has no hover
+        // to reveal it, and a control nobody can see is not there.
         className={`touch-target shrink-0 rounded-md px-1 disabled:cursor-not-allowed ${
-          row.favourite ? 'text-warn' : 'text-transparent hover:text-muted2'
+          row.favourite ? 'text-warn' : 'text-muted2/40 hover:text-muted'
         } ${!canWrite && !row.favourite ? 'invisible' : ''}`}
       >
         <Star className={`h-4 w-4 ${row.favourite ? 'fill-current' : ''}`} />
