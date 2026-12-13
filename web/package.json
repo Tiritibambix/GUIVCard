@@ -15,7 +15,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@fontsource/dm-sans": "^5.1.0",
+    "@fontsource/dm-sans": "^5.3.1",
     "@fontsource/dm-serif-display": "^5.1.0",
     "i18next": "^24.2.0",
     "lucide-react": "^0.469.0",
