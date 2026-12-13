@@ -30,6 +30,14 @@ that keeps what it cannot show.
 - **Nothing is lost** — a save keeps every property this interface never displays
 - **Self-hosted** — a Docker image for amd64 and arm64
 
+<p align="center">
+  <img src="docs/screenshots/contacts.png" alt="The contact list beside an open contact card" width="100%">
+</p>
+<p align="center">
+  <img src="docs/screenshots/editor.png" alt="Editing a contact" width="100%">
+</p>
+<p align="center"><sub>Every contact shown is fictional.</sub></p>
+
 ---
 
 ## Features
