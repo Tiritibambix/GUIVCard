@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 import requests
+from passlib.hash import sha512_crypt  # Radicale's own dependency
 
 USERNAME = 'alice'
 PASSWORD = 'secret'
@@ -84,12 +85,15 @@ def radicale(tmp_path_factory):
     collections = root / 'collections'
     port = free_port()
 
-    _write(root / 'users', '%s:%s\n' % (USERNAME, PASSWORD))
+    # Hashed, as a real deployment would store it. The fewest rounds allowed:
+    # Radicale checks it on every request, and this is a test account.
+    _write(root / 'users', '%s:%s\n' % (
+        USERNAME, sha512_crypt.using(rounds=1000).hash(PASSWORD)))
     _write(root / 'radicale.conf', '\n'.join([
         '[server]', 'hosts = 127.0.0.1:%d' % port,
         '[auth]', 'type = htpasswd',
         'htpasswd_filename = %s' % (root / 'users'),
-        'htpasswd_encryption = plain',
+        'htpasswd_encryption = sha512',
         '[storage]', 'filesystem_folder = %s' % collections,
         '[rights]', 'type = owner_only', '',
     ]))

@@ -45,7 +45,7 @@ write matters as much as what the server stores.
 
 ## What the tests cover
 
-389 Python tests, 18 of them against a real Radicale, and 16 in the
+391 Python tests, 18 of them against a real Radicale, and 16 in the
 browser bundle. The ones worth
 naming:
 

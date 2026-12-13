@@ -287,8 +287,9 @@ Two endpoints, which answer two different questions:
 - `GET /api/health` asks whether the signed-in account can reach its
   address books. Open it in the browser while signed in. It shows the scope in
   use (`discover` or `single`), the paths discovery found, how many address
-  books it found, the error if any, and what the contact cache is using. Credentials
-  never appear in it.
+  books it found, whether that failed, and what the contact cache is using.
+  Credentials never appear in it, and neither does the server's own error: that
+  goes to the container log (`docker compose logs app`).
 
 ---
 

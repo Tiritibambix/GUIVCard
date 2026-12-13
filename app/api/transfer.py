@@ -20,7 +20,7 @@ from ..carddav.sync import CACHE
 from ..carddav.urls import safe_filename
 from ..vcard.parse import card_uids
 from ..vcard.values import as_str
-from . import current_client, error, require_session, resolve_book
+from . import current_client, error, invalid_request, require_session, resolve_book
 from .writes import _book_or_error, _written
 
 logger = logging.getLogger('guivcard.api.transfer')
@@ -212,7 +212,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         source, failure = _book_or_error(book_id)
         if failure:

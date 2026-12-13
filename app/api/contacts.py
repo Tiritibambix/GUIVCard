@@ -15,7 +15,7 @@ from ..vcard import index as index_module
 from ..vcard.parse import contact_from_text, photo_from_text
 from ..vcard.photo import THUMBNAILS, thumbnail
 from ..vcard.sort import DEFAULT_SORT, SORT_ORDERS
-from . import current_client, error, require_session, resolve_book
+from . import current_client, error, invalid_request, require_session, resolve_book
 
 logger = logging.getLogger('guivcard.api.contacts')
 
@@ -152,7 +152,7 @@ def register(bp):
         try:
             urls.safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, cache = _book_cache(book_id)
         if book is None:
@@ -184,7 +184,7 @@ def register(bp):
         try:
             urls.safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, cache = _book_cache(book_id)
         if book is None:

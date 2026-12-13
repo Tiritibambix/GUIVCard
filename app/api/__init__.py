@@ -71,6 +71,19 @@ def error(code: str, message: str, status: int = None, **details):
     return jsonify(body), (status or _STATUS_FOR.get(code, 400))
 
 
+#: What a client is told when it is refused, whatever the exception said. The
+#: interface translates the error code and never shows this text, and an
+#: exception's own words are a diagnostic for the log, not an answer to send.
+INVALID_MESSAGE = 'The request was not valid.'
+UPSTREAM_MESSAGE = 'The CardDAV server could not complete the request.'
+
+
+def invalid_request(failure: Exception):
+    """A refusal for something the request carried. The reason is logged."""
+    logger.info("Request refused: %s", failure)
+    return error('validation', INVALID_MESSAGE)
+
+
 def api_session_id() -> str:
     return session.get('sid', '')
 
@@ -155,8 +168,7 @@ def create_blueprint() -> Blueprint:
     @bp.errorhandler(DavError)
     def upstream_failed(failure: DavError):
         logger.error("Upstream failure: %s", failure)
-        return error('upstream_error', str(failure),
-                     upstream_status=failure.status)
+        return error('upstream_error', UPSTREAM_MESSAGE)
 
     @bp.errorhandler(AuthenticationFailed)
     def credentials_refused(_failure):
@@ -164,7 +176,7 @@ def create_blueprint() -> Blueprint:
 
     @bp.errorhandler(ValueError)
     def bad_value(failure: ValueError):
-        return error('validation', str(failure))
+        return invalid_request(failure)
 
     @bp.errorhandler(404)
     def missing(_failure):

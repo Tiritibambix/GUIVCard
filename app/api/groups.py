@@ -23,7 +23,7 @@ from ..carddav.urls import safe_filename
 from ..vcard import groups as vgroups
 from ..vcard.build import build_new_vcard
 from ..vcard.parse import contact_from_text
-from . import current_client, error, require_session, resolve_book
+from . import current_client, error, invalid_request, require_session, resolve_book
 from .writes import _apply_and_write, _book_or_error, _if_match, _written
 
 logger = logging.getLogger('guivcard.api.groups')
@@ -127,7 +127,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:
@@ -206,7 +206,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:

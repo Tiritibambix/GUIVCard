@@ -257,6 +257,31 @@ def test_health_says_so_when_the_server_cannot_be_reached(client):
         body = client.get('/api/health').get_json()
     assert body['carddav']['reachable'] is False
     assert body['carddav']['error']
+    # What the server answered goes to the log; the browser is told only that
+    # it failed.
+    assert 'status' not in body['carddav']['error']
+
+
+def test_an_upstream_failure_does_not_repeat_the_exception(client):
+    from app.api import UPSTREAM_MESSAGE
+    from app.carddav import discovery
+    authenticated(client)
+    book = discovery.book_id_for('/alice/contacts/')
+    with requests_mock.Mocker() as mocker:
+        mocker.register_uri(requests_mock.ANY, requests_mock.ANY, status_code=500)
+        answer = client.get('/api/books/%s/contacts/someone.vcf' % book)
+    assert answer.status_code == 502
+    assert answer.get_json() == {'error': 'upstream_error',
+                                 'message': UPSTREAM_MESSAGE}
+
+
+def test_a_refused_request_does_not_repeat_the_exception(client):
+    from app.api import INVALID_MESSAGE
+    authenticated(client)
+    answer = client.get('/api/books/whatever/contacts/not-a-card.txt')
+    assert answer.status_code == 400
+    assert answer.get_json() == {'error': 'validation',
+                                 'message': INVALID_MESSAGE}
 
 
 # ---------------------------------------------------------------------------

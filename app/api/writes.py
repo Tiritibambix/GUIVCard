@@ -29,7 +29,7 @@ from ..carddav.urls import safe_filename
 from ..vcard.build import build_new_vcard, serialize_updated_vcard
 from ..vcard.merge import diff
 from ..vcard.payload import contact_data_from_json
-from . import current_client, error, require_session, resolve_book
+from . import current_client, error, invalid_request, require_session, resolve_book
 from .contacts import contact_json
 
 logger = logging.getLogger('guivcard.api.writes')
@@ -225,7 +225,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:
@@ -258,7 +258,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:
@@ -288,7 +288,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:
@@ -308,7 +308,7 @@ def register(bp):
         try:
             safe_filename(filename)
         except ValueError as invalid:
-            return error('validation', str(invalid))
+            return invalid_request(invalid)
 
         book, failure = _book_or_error(book_id)
         if failure:

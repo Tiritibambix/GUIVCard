@@ -21,6 +21,9 @@ from . import current_discovery, require_session
 
 logger = logging.getLogger('guivcard.api.health')
 
+UNREACHABLE = ('The address books could not be reached. '
+               'The reason is in the container log.')
+
 
 def register(bp):
 
@@ -50,7 +53,9 @@ def register(bp):
         try:
             found = current_discovery(force=True)
         except DavError as failure:
-            status['carddav']['error'] = str(failure)
+            # The server's own answer goes to the log, not to the browser.
+            logger.warning("Health check could not reach the address books: %s", failure)
+            status['carddav']['error'] = UNREACHABLE
             return jsonify(status)
 
         status['carddav'].update({
