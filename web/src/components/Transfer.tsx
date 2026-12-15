@@ -120,7 +120,7 @@ function ImportDialog({
   const message = failure ? t(`error.${failure.code}`, { defaultValue: '' }) : ''
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
       <div
         ref={panel}
         role="dialog"

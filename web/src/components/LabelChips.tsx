@@ -77,7 +77,7 @@ export function LabelChips({
           onBlur={() => commit(draft)}
           placeholder={values.length === 0 ? t('labels.placeholder') : ''}
           aria-label={t('labels.add')}
-          className="min-w-[8rem] flex-1 bg-transparent py-1 text-sm text-text outline-none placeholder:text-muted2"
+          className="min-w-[8rem] flex-1 bg-transparent py-1 text-sm text-text outline-hidden placeholder:text-muted2"
         />
       </div>
 

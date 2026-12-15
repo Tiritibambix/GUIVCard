@@ -9,11 +9,31 @@
 @import '@fontsource/dm-sans/600.css';
 @import '@fontsource/dm-serif-display/400.css';
 
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* The theme (colours as roles, fonts, radii) stays in the JavaScript config. */
+@config '../../tailwind.config.ts';
 
 @layer base {
+  /* Tailwind 4 changed three defaults. These keep the ones this interface
+   * was designed with: a border with no colour of its own, a placeholder,
+   * and a button that shows it can be clicked. */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, currentColor);
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-gray-400);
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+
   html {
     color-scheme: dark;
   }
@@ -22,19 +42,18 @@
   }
   /* Visible focus for keyboard users everywhere, as the old page had. */
   :focus-visible {
-    @apply outline-none ring-2 ring-accent ring-offset-2;
+    @apply outline-hidden ring-2 ring-accent ring-offset-2;
     --tw-ring-offset-color: rgb(var(--bg));
   }
 }
 
-@layer utilities {
-  /* A touch target no smaller than a finger, on phones only. */
-  .touch-target {
-    @apply flex items-center justify-center max-md:min-h-11 max-md:min-w-11;
-  }
-  .skeleton {
-    @apply animate-pulse bg-surface2;
-  }
+/* A touch target no smaller than a finger, on phones only. */
+@utility touch-target {
+  @apply flex items-center justify-center max-md:min-h-11 max-md:min-w-11;
+}
+
+@utility skeleton {
+  @apply animate-pulse bg-surface2;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -630,8 +630,8 @@ function CardSkeleton({
         <div className="flex items-center gap-4">
           <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
           <div className="flex-1 space-y-2">
-            <div className="skeleton h-5 w-48 rounded" />
-            <div className="skeleton h-3 w-32 rounded" />
+            <div className="skeleton h-5 w-48 rounded-sm" />
+            <div className="skeleton h-3 w-32 rounded-sm" />
           </div>
         </div>
       )}
@@ -642,8 +642,8 @@ function CardSkeleton({
           <div key={index} className="flex gap-3">
             <div className="skeleton mt-0.5 h-9 w-9 shrink-0 rounded-xl" />
             <div className="flex-1 space-y-2">
-              <div className="skeleton h-2.5 w-20 rounded" />
-              <div className="skeleton h-3.5 w-56 rounded" />
+              <div className="skeleton h-2.5 w-20 rounded-sm" />
+              <div className="skeleton h-3.5 w-56 rounded-sm" />
             </div>
           </div>
         ))}

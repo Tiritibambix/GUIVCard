@@ -32,7 +32,7 @@ export function AppShell({
         {t('app.skipToContent')}
       </a>
 
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/90 px-4 backdrop-blur-sm">
         <span className="flex items-center gap-2 font-display text-lg text-text">
           <span className="h-2 w-2 rounded-full bg-accent" />
           {t('app.name')}

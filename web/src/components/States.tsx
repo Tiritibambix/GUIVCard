@@ -47,11 +47,11 @@ export function ListSkeleton({ rows = 8 }: { rows?: number }) {
           <div className="skeleton h-10 w-10 shrink-0 rounded-full" />
           <div className="min-w-0 flex-1 space-y-2">
             <div
-              className="skeleton h-3 rounded"
+              className="skeleton h-3 rounded-sm"
               style={{ width: `${55 + ((index * 7) % 30)}%` }}
             />
             <div
-              className="skeleton h-2.5 rounded"
+              className="skeleton h-2.5 rounded-sm"
               style={{ width: `${30 + ((index * 11) % 25)}%` }}
             />
           </div>

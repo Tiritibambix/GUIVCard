@@ -41,7 +41,7 @@ export function MergeSheet({
     )
 
   return createPortal(
-    <div className="fixed inset-0 z-[65] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm md:items-center md:p-4">
+    <div className="fixed inset-0 z-[65] flex items-end justify-center bg-black/70 p-0 backdrop-blur-xs md:items-center md:p-4">
       <div
         ref={panel}
         role="dialog"

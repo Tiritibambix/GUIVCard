@@ -38,7 +38,7 @@ export function BookList({ onChanged }: { onChanged: () => void }) {
           aria-expanded={managing}
           aria-label={t('nav.manageAddressBooks')}
           title={t('nav.manageAddressBooks')}
-          className="touch-target rounded p-0.5 text-muted2 hover:text-text"
+          className="touch-target rounded-sm p-0.5 text-muted2 hover:text-text"
         >
           <Settings2 className="h-3.5 w-3.5" />
         </button>
@@ -93,10 +93,10 @@ function BookRow({
         aria-pressed={visible}
         aria-label={label}
         title={label}
-        className="touch-target shrink-0 rounded"
+        className="touch-target shrink-0 rounded-sm"
       >
         <span
-          className={`block h-3 w-3 rounded-sm border transition-colors ${
+          className={`block h-3 w-3 rounded-xs border transition-colors ${
             visible ? 'border-transparent' : 'border-border2 bg-transparent'
           }`}
           style={visible && colour ? { backgroundColor: colour } : undefined}
@@ -130,7 +130,7 @@ function BookRow({
         onClick={onSetDefault}
         aria-pressed={isDefault}
         title={t('books.all')}
-        className={`touch-target shrink-0 rounded ${
+        className={`touch-target shrink-0 rounded-sm ${
           isDefault ? 'text-warn' : 'text-transparent group-hover:text-muted2'
         }`}
       >

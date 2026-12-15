@@ -74,7 +74,7 @@ export function BookManager({ onChanged }: { onChanged: () => void }) {
               <div className="flex items-center gap-2">
                 <span
                   aria-hidden="true"
-                  className="h-3 w-3 shrink-0 rounded-sm"
+                  className="h-3 w-3 shrink-0 rounded-xs"
                   style={{ backgroundColor: colourOf(book) ?? undefined }}
                 />
                 <span className="min-w-0 flex-1 truncate text-xs text-text">
@@ -86,7 +86,7 @@ export function BookManager({ onChanged }: { onChanged: () => void }) {
                       type="button"
                       onClick={() => setEditing(book.book_id)}
                       aria-label={t('books.rename')}
-                      className="touch-target rounded p-1 text-muted2 hover:text-text"
+                      className="touch-target rounded-sm p-1 text-muted2 hover:text-text"
                     >
                       <Pencil className="h-3 w-3" />
                     </button>
@@ -95,7 +95,7 @@ export function BookManager({ onChanged }: { onChanged: () => void }) {
                       onClick={() => setRemoving(book)}
                       disabled={books.length <= 1}
                       aria-label={t('books.delete')}
-                      className="touch-target rounded p-1 text-muted2 hover:text-danger disabled:opacity-30"
+                      className="touch-target rounded-sm p-1 text-muted2 hover:text-danger disabled:opacity-30"
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -221,7 +221,7 @@ function Rename({
         disabled={busy || !draft.trim()}
         onClick={() => onSave(draft.trim())}
         aria-label={t('editor.save')}
-        className="touch-target rounded p-1 text-muted hover:text-text"
+        className="touch-target rounded-sm p-1 text-muted hover:text-text"
       >
         <Check className="h-3.5 w-3.5" />
       </button>
@@ -229,7 +229,7 @@ function Rename({
         type="button"
         onClick={onCancel}
         aria-label={t('editor.cancel')}
-        className="touch-target rounded p-1 text-muted2 hover:text-text"
+        className="touch-target rounded-sm p-1 text-muted2 hover:text-text"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -276,7 +276,7 @@ function Swatches({
                 }}
                 aria-label={colour}
                 aria-pressed={current === colour}
-                className={`h-4 w-4 rounded-sm ring-offset-1 ring-offset-surface ${
+                className={`h-4 w-4 rounded-xs ring-offset-1 ring-offset-surface ${
                   current === colour ? 'ring-2 ring-accent' : ''
                 }`}
                 style={{ backgroundColor: colour }}
