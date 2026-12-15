@@ -21,7 +21,7 @@
     "lucide-react": "^1.89.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-easy-crop": "^5.5.7",
+    "react-easy-crop": "^6.2.5",
     "react-i18next": "^18.0.3",
     "zustand": "^5.0.2"
   },
