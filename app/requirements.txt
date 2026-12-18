@@ -4,5 +4,5 @@ requests==2.34.2
 vobject==0.9.12
 Pillow>=13.0.0
 Werkzeug==3.1.9
-urllib3>=2.8.0
+urllib3>=2.8.1
 setuptools
