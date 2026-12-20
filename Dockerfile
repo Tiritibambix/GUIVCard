@@ -3,8 +3,15 @@
 # ---------------------------------------------------------------------------
 # The interface. Built here so the image needs no Node at runtime and the
 # published bundle is reproducible: npm ci installs exactly package-lock.json.
+#
+# Pinned to BUILDPLATFORM, not TARGETPLATFORM: the bundle is JS/CSS/HTML and
+# does not depend on the target architecture, and running Node under QEMU for
+# linux/arm64 crashes with "qemu: uncaught target signal 4 (Illegal
+# instruction)" — buildkit then waits on the dead process until GitHub kills
+# the job at six hours. One build on the native runner, one copy into every
+# target stage.
 # ---------------------------------------------------------------------------
-FROM node:22-alpine AS interface
+FROM --platform=$BUILDPLATFORM node:22-alpine AS interface
 
 WORKDIR /ui
 
