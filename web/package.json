@@ -17,7 +17,7 @@
   "dependencies": {
     "@fontsource/dm-sans": "^5.3.1",
     "@fontsource/dm-serif-display": "^5.3.1",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.15",
     "lucide-react": "^1.94.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
