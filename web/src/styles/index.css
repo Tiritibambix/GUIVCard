@@ -56,6 +56,17 @@
   @apply animate-pulse bg-surface2;
 }
 
+/* A quiet reveal for a card's fields when the fetch comes back: the
+ * header is already there from the row's preview, so only the body needs
+ * a transition. Short on purpose — too long reads as a loading state. */
+@keyframes card-reveal {
+  from { opacity: 0; transform: translateY(2px); }
+  to   { opacity: 1; transform: none; }
+}
+@utility card-reveal {
+  animation: card-reveal 160ms ease-out both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -16,6 +16,7 @@ export function ContactRow({
   colour,
   canWrite,
   onSelect,
+  onPrefetch,
   onToggleFavourite,
 }: {
   row: Row
@@ -23,6 +24,9 @@ export function ContactRow({
   colour: string | null
   canWrite: boolean
   onSelect: () => void
+  /** Warm the detail cache before the click: pointer-enter, focus and
+   *  pointer-down each fire it so the card is often ready at mount. */
+  onPrefetch: () => void
   onToggleFavourite: () => void
 }) {
   const { t } = useTranslation()
@@ -40,6 +44,9 @@ export function ContactRow({
       <button
         type="button"
         onClick={onSelect}
+        onPointerEnter={onPrefetch}
+        onPointerDown={onPrefetch}
+        onFocus={onPrefetch}
         aria-current={selected ? 'true' : undefined}
         className="flex min-w-0 flex-1 items-center gap-3 text-left max-md:min-h-11"
       >

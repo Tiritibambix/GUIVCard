@@ -1,3 +1,4 @@
+import { api } from '@/api/client'
 import type { Contact } from '@/api/types'
 
 /** The cards opened in this tab, kept so going back to one is instant.
@@ -13,6 +14,10 @@ import type { Contact } from '@/api/types'
  */
 const LIMIT = 200
 const cards = new Map<string, Contact>()
+
+/** Fetches started by `prefetch` and not yet answered. A second prefetch for
+ *  the same card joins the first rather than starting another request. */
+const inFlight = new Map<string, Promise<void>>()
 
 const keyOf = (bookId: string, filename: string) => `${bookId}/${filename}`
 
@@ -38,4 +43,34 @@ export function remember(contact: Contact): void {
 
 export function forget(bookId: string, filename: string): void {
   cards.delete(keyOf(bookId, filename))
+}
+
+/** Warm the cache for a contact the person is about to open.
+ *
+ * Called on hover, focus and pointer down, so the card is often already here
+ * by the time it mounts and no placeholder is ever seen. A hit that already
+ * matches the list's ETag does nothing; a prefetch already in flight is
+ * joined rather than restarted; a failure is swallowed, since the card will
+ * run the same request itself when it mounts and report any real error then.
+ */
+export function prefetch(
+  bookId: string,
+  filename: string,
+  listedEtag: string | undefined,
+): void {
+  if (recall(bookId, filename, listedEtag)) return
+  const key = keyOf(bookId, filename)
+  if (inFlight.has(key)) return
+  const task = api
+    .contact(bookId, filename)
+    .then((loaded) => {
+      remember(loaded)
+    })
+    .catch(() => {
+      // Best effort: the real fetch at mount surfaces the failure.
+    })
+    .finally(() => {
+      inFlight.delete(key)
+    })
+  inFlight.set(key, task)
 }

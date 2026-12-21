@@ -312,13 +312,15 @@ export function ContactCard({
         />
       )}
 
-      <div className="mt-7 space-y-4">{sections}</div>
+      <div className="card-reveal mt-7 space-y-4">{sections}</div>
 
       {!hasSections && contact.extra.length === 0 && (
-        <p className="mt-6 text-sm text-muted2">{t('card.nothingElse')}</p>
+        <p className="card-reveal mt-6 text-sm text-muted2">{t('card.nothingElse')}</p>
       )}
 
-      <OtherFields fields={contact.extra} />
+      <div className="card-reveal">
+        <OtherFields fields={contact.extra} />
+      </div>
     </article>
   )
 }
@@ -576,8 +578,11 @@ function OtherFields({ fields }: { fields: ExtraField[] }) {
 /** What is shown while the card is on its way.
  *
  * With the list's row in hand, the top of the card is the real thing — the
- * photo, the name, the organisation — and only the fields below wait. That is
- * what makes a click feel answered at once, however far away the server is.
+ * photo, the name, the organisation — and the fields area is left empty
+ * rather than filled with pulsing grey rectangles: a brief gap reads as
+ * calm, a flash of placeholders reads as a loading screen. Hover on a row
+ * also warms the cache, so this screen is rarely seen at all.
+ *
  * Without a row (a link opened directly), the whole card is a placeholder.
  */
 function CardSkeleton({
@@ -588,65 +593,56 @@ function CardSkeleton({
   onBack: () => void
 }) {
   const { t } = useTranslation()
-  return (
-    <div className="pb-8 md:pl-2" aria-busy="true">
-      {preview ? (
-        <>
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-3 flex items-center gap-1.5 rounded-lg py-1 text-sm text-muted hover:text-text md:hidden"
-          >
-            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-            {t('card.back')}
-          </button>
-          <div className="flex items-start gap-4">
-            <Avatar
-              name={preview.display_name}
-              initials={preview.initials}
-              photoUrl={preview.photo_url}
-              size="md"
-              thumbnail={false}
-            />
-            <div className="min-w-0 flex-1">
-              <h2 className="flex items-start gap-2 font-display text-2xl leading-tight text-text [overflow-wrap:anywhere]">
-                {preview.display_name}
-                {preview.favourite && (
-                  <Star
-                    aria-label={t('list.favourites')}
-                    className="mt-1.5 h-4 w-4 shrink-0 fill-current text-warn"
-                  />
-                )}
-              </h2>
-              {preview.org && (
-                <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
-                  {preview.org}
-                </p>
+  if (preview) {
+    return (
+      <div className="pb-8 md:pl-2" aria-busy="true">
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-3 flex items-center gap-1.5 rounded-lg py-1 text-sm text-muted hover:text-text md:hidden"
+        >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+          {t('card.back')}
+        </button>
+        <div className="flex items-start gap-4">
+          <Avatar
+            name={preview.display_name}
+            initials={preview.initials}
+            photoUrl={preview.photo_url}
+            size="md"
+            thumbnail={false}
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="flex items-start gap-2 font-display text-2xl leading-tight text-text [overflow-wrap:anywhere]">
+              {preview.display_name}
+              {preview.favourite && (
+                <Star
+                  aria-label={t('list.favourites')}
+                  className="mt-1.5 h-4 w-4 shrink-0 fill-current text-warn"
+                />
               )}
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="flex items-center gap-4">
-          <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
-          <div className="flex-1 space-y-2">
-            <div className="skeleton h-5 w-48 rounded-sm" />
-            <div className="skeleton h-3 w-32 rounded-sm" />
+            </h2>
+            {preview.org && (
+              <p className="mt-1 text-sm text-muted [overflow-wrap:anywhere]">
+                {preview.org}
+              </p>
+            )}
           </div>
         </div>
-      )}
-      {/* The same shape the card will have, chip included, so the layout
-          does not jump when the real fields arrive. */}
-      <div className="mt-7 space-y-4">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className="flex gap-3">
-            <div className="skeleton mt-0.5 h-9 w-9 shrink-0 rounded-xl" />
-            <div className="flex-1 space-y-2">
-              <div className="skeleton h-2.5 w-20 rounded-sm" />
-              <div className="skeleton h-3.5 w-56 rounded-sm" />
-            </div>
-          </div>
-        ))}
+      </div>
+    )
+  }
+
+  // A direct link, no row: the whole top is unknown. Kept minimal — a soft
+  // avatar and two short bars, nothing more.
+  return (
+    <div className="pb-8 md:pl-2" aria-busy="true">
+      <div className="flex items-center gap-4">
+        <div className="skeleton h-16 w-16 shrink-0 rounded-full" />
+        <div className="flex-1 space-y-2">
+          <div className="skeleton h-5 w-48 rounded-sm" />
+          <div className="skeleton h-3 w-32 rounded-sm" />
+        </div>
       </div>
     </div>
   )

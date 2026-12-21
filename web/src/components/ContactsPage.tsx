@@ -7,6 +7,7 @@ import type { ContactRow as Row, SortOrder } from '@/api/types'
 import { useBackgroundSync } from '@/hooks/useBackgroundSync'
 import { useRoute } from '@/hooks/useRoute'
 import { useBooks } from '@/state/books'
+import { prefetch as prefetchCard } from '@/state/cardMemory'
 import { useContacts } from '@/state/contacts'
 import { ContactCard } from './ContactCard'
 import { ContactEditor } from './ContactEditor'
@@ -144,6 +145,7 @@ export function ContactsPage() {
                 colour={colourFor(row.book_id)}
                 canWrite={writableIds.has(row.book_id)}
                 onSelect={() => open(row.book_id, row.filename)}
+                onPrefetch={() => prefetchCard(row.book_id, row.filename, row.etag)}
                 onToggleFavourite={() => void toggleStar(row)}
               />
             </li>
