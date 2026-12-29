@@ -14,7 +14,7 @@
 
 > ⚠️ **Security notice**
 >
-> This application has been vibe coded and is designed for local or trusted-network use only. Exposing it to the public internet without an additional access-control layer (reverse proxy with auth, VPN, etc.) is done at your own risk.
+> This application has been coded with the help of AI and is designed for local or trusted-network use only. Exposing it to the public internet without an additional access-control layer (reverse proxy with auth, VPN, etc.) is done at your own risk.
 
 ---
 
